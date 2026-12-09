@@ -3,6 +3,7 @@
 namespace Modules\Projects\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Services\Responses\ResponseError;
 use Illuminate\Http\Request;
 
 use Maatwebsite\Excel\Facades\Excel;
@@ -405,6 +406,12 @@ class ProjectsController extends Controller
     public function controls($lang, $id_module, $id_project): \Illuminate\Foundation\Application|\Illuminate\Contracts\View\View|\Illuminate\Contracts\View\Factory|\Illuminate\Routing\Redirector|\Illuminate\Http\RedirectResponse
     {
         $return = $this->projectsServices->controls($id_project);
+
+        if ($return instanceof ResponseError) {
+            return redirect(
+                url('admin/'.$lang.'/'.$id_module.'/projects/edit_points/'.$id_project))->with('error', [$return->data['message'], $return->method, $return->class]);
+        }
+
         return view('Projects::projects/show-controls', $return['data']);
     }
 

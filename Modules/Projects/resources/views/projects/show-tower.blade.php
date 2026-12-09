@@ -46,6 +46,8 @@ $path_upload = 'uploads/towers/';
                             <hr>
                             <strong>{{__('projects.edit-towers.id_tower_type')}}</strong>: {{$tower->towerType->name ?? ''}}
                             <hr>
+                            <strong>{{__('towers.specification')}}</strong>: {{$tower->specification ?? ''}}
+                            <hr>
                             <strong>{{__('projects.edit-towers.id_tower_a')}}</strong>: {{$tower->towerA->tip ?? ''}}
                             <hr>
                             <strong>{{__('projects.edit-towers.voltage')}}</strong>: {{$tower->voltage ?? ''}}

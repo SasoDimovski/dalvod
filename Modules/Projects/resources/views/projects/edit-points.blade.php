@@ -1158,7 +1158,7 @@
                                                                             $value = '
                                                                                 <a href="javascript:void(0)"
                                                                                    onclick="getContentID(\''.$url_show_tower.'/'.optional($tower)->id.'\',\'ModalShow\',\''.__('projects.edit-points.tower').'\')">
-                                                                                    '.(optional($tower)->type ?? '').'
+                                                                                    '.(optional($tower)->name ?? '').'
                                                                                 </a>
                                                                             ';
                                                                         } else {
@@ -1345,6 +1345,8 @@
         const activePoint = @json($activePoint);
         const profileLines = @json($profileLines ?? []);
 
+
+
         console.log('PROFILE LINES:', profileLines);
 
         console.log(
@@ -1404,38 +1406,73 @@
         const yMax = Math.max(...allY);
         const padY = (yMax - yMin) * 0.06 || 1;
 
-        const STORAGE_KEY = 'trasa_zoom_xrange_' + {{ (int)$project->id }};
+
+
+        const STORAGE_KEY = 'trasa_zoom_xyrange_' + {{ (int)$project->id }};
 
         function readSavedRange() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
+
                 if (!raw) return null;
 
                 const obj = JSON.parse(raw);
 
-                if (typeof obj.min !== 'number' || typeof obj.max !== 'number') return null;
-                if (obj.min >= obj.max) return null;
+                if (!Number.isFinite(obj.xMin) ||
+                    !Number.isFinite(obj.xMax) ||
+                    !Number.isFinite(obj.yMin) ||
+                    !Number.isFinite(obj.yMax)) {
+                    return null;
+                }
+
+                if (obj.xMin >= obj.xMax || obj.yMin >= obj.yMax) {
+                    return null;
+                }
 
                 return obj;
+
             } catch (e) {
                 return null;
             }
         }
 
         function saveRange(chart) {
-            const xs = chart.scales['x-axis-1'] || chart.scales['x-axis-0'];
-            if (!xs) return;
 
-            const min = Number(xs.options.ticks.min);
-            const max = Number(xs.options.ticks.max);
+            const xs = chart.scales['x-axis-1']
+                || chart.scales['x-axis-0'];
 
-            if (!isFinite(min) || !isFinite(max) || min >= max) return;
+            const ys = chart.scales['y-axis-1']
+                || chart.scales['y-axis-0'];
 
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({ min, max }));
+            if (!xs || !ys) return;
+
+            const range = {
+                xMin: xs.min,
+                xMax: xs.max,
+                yMin: ys.min,
+                yMax: ys.max
+            };
+
+            if (!Object.values(range).every(Number.isFinite)) {
+                return;
+            }
+
+            try {
+                localStorage.setItem(
+                    STORAGE_KEY,
+                    JSON.stringify(range)
+                );
+            } catch (e) {
+                // localStorage не е достапен
+            }
         }
 
         function clearRange() {
-            localStorage.removeItem(STORAGE_KEY);
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+            } catch (e) {
+                // localStorage не е достапен
+            }
         }
 
         const terrainDataset = {
@@ -1660,8 +1697,31 @@
 
         const saved = readSavedRange();
 
-        const startXMin = saved ? Math.max(xMin, saved.min) : xMin;
-        const startXMax = saved ? Math.min(xMax, saved.max) : xMax;
+        let startXMin = saved
+            ? Math.max(xMin, saved.xMin)
+            : xMin;
+
+        let startXMax = saved
+            ? Math.min(xMax, saved.xMax)
+            : xMax;
+
+        let startYMin = saved
+            ? Math.max(yMin - padY, saved.yMin)
+            : yMin - padY;
+
+        let startYMax = saved
+            ? Math.min(yMax + padY, saved.yMax)
+            : yMax + padY;
+
+        if (startXMin >= startXMax) {
+            startXMin = xMin;
+            startXMax = xMax;
+        }
+
+        if (startYMin >= startYMax) {
+            startYMin = yMin - padY;
+            startYMax = yMax + padY;
+        }
 
         const datasets = [
             terrainDataset,
@@ -1770,46 +1830,57 @@
 
                 pan: {
                     enabled: true,
-                    mode: 'x',
-                    rangeMin: { x: xMin },
-                    rangeMax: { x: xMax },
+                    mode: 'xy',
+
+                    rangeMin: {
+                        x: xMin,
+                        y: yMin - padY
+                    },
+
+                    rangeMax: {
+                        x: xMax,
+                        y: yMax + padY
+                    },
+
                     onPanComplete: function ({chart}) {
                         saveRange(chart);
                     }
                 },
 
                 zoom: {
-                    enabled: true,
-                    mode: 'x',
-                    rangeMin: { x: xMin },
-                    rangeMax: { x: xMax },
-                    sensitivity: 0.05,
-                    onZoomComplete: function ({chart}) {
-                        saveRange(chart);
-                    }
+                    enabled: false
                 },
 
                 scales: {
                     xAxes: [{
                         type: 'linear',
+
                         ticks: {
                             min: startXMin,
                             max: startXMax,
                             autoSkip: false,
+
                             callback: function (value) {
-                                return Number(value).toFixed(2).replace(/\.00$/, '');
+                                return Number(value)
+                                    .toFixed(2)
+                                    .replace(/\.00$/, '');
                             }
                         },
+
                         scaleLabel: {
                             display: true,
                             labelString: 'stac_t'
                         }
                     }],
+
                     yAxes: [{
+                        type: 'linear',
+
                         ticks: {
-                            min: yMin - padY,
-                            max: yMax + padY
+                            min: startYMin,
+                            max: startYMax
                         },
+
                         scaleLabel: {
                             display: true,
                             labelString: 'kota_t'
@@ -1857,21 +1928,143 @@
             }
         });
 
-        canvas.addEventListener('dblclick', function () {
-            if (!window.trasaChart) return;
+        function zoomAxis(scale, pixel, factor, minLimit, maxLimit) {
 
-            window.trasaChart.resetZoom();
+            const currentMin = scale.min;
+            const currentMax = scale.max;
 
-            const xs = window.trasaChart.scales['x-axis-1'] || window.trasaChart.scales['x-axis-0'];
+            const currentRange = currentMax - currentMin;
+            const fullRange = maxLimit - minLimit;
 
-            if (xs) {
-                xs.options.ticks.min = xMin;
-                xs.options.ticks.max = xMax;
+            if (currentRange <= 0 || fullRange <= 0) return;
+
+            const center = scale.getValueForPixel(pixel);
+
+            const minRange = Math.min(0.5, fullRange);
+
+            const newRange = Math.max(
+                minRange,
+                Math.min(fullRange, currentRange * factor)
+            );
+
+            const ratio = (center - currentMin) / currentRange;
+
+            let newMin = center - newRange * ratio;
+            let newMax = newMin + newRange;
+
+            if (newMin < minLimit) {
+                newMin = minLimit;
+                newMax = newMin + newRange;
             }
 
-            window.trasaChart.update(0);
+            if (newMax > maxLimit) {
+                newMax = maxLimit;
+                newMin = newMax - newRange;
+            }
+
+            scale.options.ticks.min = newMin;
+            scale.options.ticks.max = newMax;
+        }
+
+
+        canvas.addEventListener('wheel', function (e) {
+
+            const chart = window.trasaChart;
+
+            if (!chart) return;
+
+            const xs = chart.scales['x-axis-1']
+                || chart.scales['x-axis-0'];
+
+            const ys = chart.scales['y-axis-1']
+                || chart.scales['y-axis-0'];
+
+            if (!xs || !ys) return;
+
+            const rect = canvas.getBoundingClientRect();
+
+            const mouseX = (e.clientX - rect.left)
+                * chart.width / rect.width;
+
+            const mouseY = (e.clientY - rect.top)
+                * chart.height / rect.height;
+
+            const area = chart.chartArea;
+
+            if (
+                mouseX < area.left ||
+                mouseX > area.right ||
+                mouseY < area.top ||
+                mouseY > area.bottom
+            ) {
+                return;
+            }
+
+            e.preventDefault();
+
+            if (e.deltaY === 0) return;
+
+            const factor = e.deltaY < 0 ? 0.90 : 1 / 0.90;
+
+            if (e.ctrlKey) {
+
+                // Zoom X и Y
+
+                zoomAxis(
+                    xs, mouseX, factor,
+                    xMin, xMax
+                );
+
+                zoomAxis(
+                    ys, mouseY, factor,
+                    yMin - padY, yMax + padY
+                );
+
+            } else if (e.shiftKey) {
+
+                // Zoom само Y
+
+                zoomAxis(
+                    ys, mouseY, factor,
+                    yMin - padY, yMax + padY
+                );
+
+            } else {
+
+                // Zoom само X
+
+                zoomAxis(
+                    xs, mouseX, factor,
+                    xMin, xMax
+                );
+            }
+
+            chart.update(0);
+
+            saveRange(chart);
+
+        }, { passive: false });
+
+        // RESET ZOOM
+        canvas.addEventListener('dblclick', function (e) {
+
+            e.preventDefault();
+
+            const chart = window.trasaChart;
+
+            if (!chart) return;
+
+            // Reset X
+            chart.options.scales.xAxes[0].ticks.min = xMin;
+            chart.options.scales.xAxes[0].ticks.max = xMax;
+
+            // Reset Y
+            chart.options.scales.yAxes[0].ticks.min = yMin - padY;
+            chart.options.scales.yAxes[0].ticks.max = yMax + padY;
 
             clearRange();
+
+            chart.update(0);
         });
 
     });

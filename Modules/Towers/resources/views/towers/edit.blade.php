@@ -11,6 +11,7 @@
 
     $sif = $tower->sif ?? old('sif');
     $name = $tower->name ?? old('name');
+    $specification= $tower->specification ?? old('specification');
     $id_tower_type = $tower->id_tower_type  ?? old('id_tower_type');
     $id_tower_a = $tower->id_tower_a  ?? old('$id_tower_a');
     $voltage = $tower->voltage ?? old('voltage');
@@ -166,7 +167,7 @@
                                     <div class="row">
 
 
-                                            <div class="col-sm-4">
+                                            <div class="col-sm-2">
                                                 <?php
                                                 $input_value = $sif;
                                                 $input_name = 'sif';
@@ -187,6 +188,36 @@
                                                            maxlength="{{$input_maxlength}}" {{$input_readonly}}  title="{{$input_desc_long}}" >
                                                 </div>
                                             </div>
+
+                                        <div class="col-sm-2">
+                                            <?php
+                                            $input_value = $specification;
+                                            $input_name = 'specification';
+                                            $input_desc = __('towers.specification');
+                                            $input_desc_long = __('towers.specification_des');
+                                            $input_maxlength = '10';
+                                            $input_readonly = '';
+                                            $input_css = 'text-red'; //text-red
+                                            $input_mandatory = '*'; //*
+                                            $input_icon = '';
+                                            ?>
+                                            <div class="form-group">
+                                                <i class="fas {{$input_icon}} text-warning "></i>
+                                                <label class="{{ $input_css }}"   title="{{$input_desc_long}}">{{ $input_desc }}{{$input_mandatory}}</label>
+                                                <select class="select2bs4"
+                                                        id="{{ $input_name }}" name="{{ $input_name }}"
+                                                        autocomplete="off" {{ $input_readonly }}   title="{{$input_desc_long}}"  style="width: 100%">
+
+                                                    <option value="">&nbsp;</option>
+
+                                                    <option value="A" {{ (($input_value)=='A') ? 'selected' : '' }}> A (Аголен)</option>
+                                                    <option value="N" {{ (($input_value)=='N') ? 'selected' : '' }}> N (Носечки)</option>
+                                                    <option value="S" {{ (($input_value)=='S') ? 'selected' : '' }}> S (Специјален)</option>
+
+
+                                                </select>
+                                            </div>
+                                        </div>
 
                                         <div class="col-sm-4">
                                             <?php

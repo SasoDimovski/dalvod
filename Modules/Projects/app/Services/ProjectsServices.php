@@ -396,15 +396,35 @@ class ProjectsServices
         ]];
     }
 
-    public function controls( int $id_project): array
+    public function controls( int $id_project): array|ResponseError
     {
 
         $project = $this->projectsRepositories->getProjectById($id_project);
+
         $kongras = $this->controls->kongras($id_project);
+        if ($kongras['status'] === 'error') {
+            return new ResponseError($kongras['method'], $kongras['path'], ['message' => $kongras['message'],]);
+        }
+
         $konelras = $this->controls->konelras($id_project);
+        if ($konelras['status'] === 'error') {
+            return new ResponseError($konelras['method'], $konelras['path'], ['message' => $konelras['message'],]);
+        }
         $konsrras = $this->controls->konsrras($id_project);
+        if ($konsrras['status'] === 'error') {
+            return new ResponseError($konsrras['method'], $konsrras['path'], ['message' => $konsrras['message'],]);
+        }
+
         $konagot = $this->controls->konagot($id_project);
+        if ($konagot['status'] === 'error') {
+            return new ResponseError($konagot['method'], $konagot['path'], ['message' => $konagot['message'],]);
+        }
+
         $konvis = $this->controls->konvis($id_project);
+        if ($konvis['status'] === 'error') {
+            return new ResponseError($konvis['method'], $konvis['path'], ['message' => $konvis['message'],]);
+        }
+        $konsili = $this->controls->konsili($id_project);
         $isCalculate = $project->calculation;
 
 
@@ -416,6 +436,7 @@ class ProjectsServices
             'konsrras' => $konsrras,
             'konagot' => $konagot,
             'konvis' => $konvis,
+            'konsili' => $konsili,
             'isCalculate' => $isCalculate,
         ]];
     }
@@ -440,131 +461,168 @@ class ProjectsServices
     public function tableForces(int $id_project): array
     {
         $project = $this->projectsRepositories->getProjectById($id_project);
-
-        $gapres = $this->projectsRepositories
-            ->getGapresByIdProject($id_project)
-            ->values();
-
-        $zatpol = $this->projectsRepositories
-            ->getZatpolByIdProject($id_project)
-            ->values();
+        $gapres = $this->projectsRepositories->getGapresByIdProject($id_project)->values();
+        $zatpol = $this->projectsRepositories->getZatpolByIdProject($id_project)->sortBy('stac_po')->values();
+        $hasGround = (int)($project->num_ground_wires ?? 0) > 0;
 
         $data = [];
 
         foreach ($gapres as $index => $g) {
 
-            //ги зема сите податоци од табелата траса и ги става во објект
+            // =====================================================
+            // ПОДАТОЦИ ЗА СТОЛБОТ
+            // =====================================================
+
             $trasa = $g->trasa;
+
             if (!$trasa) {continue;}
 
-            //ги зема сите податоци од табелата towers и ги става во објект
             $tower = optional($trasa)->tower;
-
-            //ги зема сите податоци од табелата trafo и ги става во објект
             $trafo = optional($trasa)->trafo;
 
             $stolbId = $trasa->id_tower ?: $trasa->id_trafo;
+
             if (!$stolbId) {continue;}
 
-            $stBr = (int)$g->br_stolb - 1;
+            $stBr = (int)$g->br_stolb;
             $idTrasa = (int)$g->id_trasa;
+            $stacT = (float)$g->stac_t;
 
-            // Дали тековниот столб е прв или последен?
+            // =====================================================
+            // ПРВ И ПОСЛЕДЕН СТОЛБ
+            // =====================================================
+
             $firstIdTrasa = (int)$gapres->first()->id_trasa;
-            $lastIdTrasa  = (int)$gapres->last()->id_trasa;
+            $lastIdTrasa = (int)$gapres->last()->id_trasa;
 
             $isFirst = ($idTrasa === $firstIdTrasa);
-            $isLast  = ($idTrasa === $lastIdTrasa);
+            $isLast = ($idTrasa === $lastIdTrasa);
 
-            // Основно затезно поле во кое се наоѓа столбот
+            // =====================================================
+            // ПРЕТХОДНО ЗАТЕЗНО ПОЛЕ
+            // =====================================================
+
             $zA = $zatpol->first(function ($item) use ($idTrasa) {
 
-                return
-                    (int)$item->id_trasa_po <= $idTrasa
-                    &&
-                    (int)$item->id_trasa_kr >= $idTrasa;
+                return (int)$item->id_trasa_kr === $idTrasa;
+
             });
 
-            if (!$zA) {
-                continue;
-            }
+            // =====================================================
+            // СЛЕДНО ЗАТЕЗНО ПОЛЕ
+            // =====================================================
 
-            // По default нема второ затезно поле
-            $zB = null;
+            $zB = $zatpol->first(function ($item) use ($idTrasa) {
 
+                return (int)$item->id_trasa_po === $idTrasa;
 
+            });
 
-            // Второ поле бараме само кај внатрешните столбови
-            if (!$isFirst && !$isLast) {
+            // =====================================================
+            // СТОЛБ ВО ВНАТРЕШНОСТА НА ЗАТЕЗНО ПОЛЕ
+            // =====================================================
 
-                $zB = $zatpol->first(function ($item) use ($idTrasa) {
-                    return (int)$item->id_trasa_po === $idTrasa;
+            if (!$zA && !$zB) {
+
+                $zA = $zatpol->first(function ($item) use ($stacT) {
+
+                    return
+                        (float)$item->stac_po <= $stacT
+                        &&
+                        (float)$item->stac_kr >= $stacT;
+
                 });
-
-                // Не дозволуваме zA и zB да бидат исто поле
-                if ($zB && $zA->id === $zB->id) {
-                    $zB = null;
-                }
             }
 
-//            dump([
-//                'stolb' => $g->br_stolb,
-//                'id_trasa' => $idTrasa,
-//
-//                'zA' => $zA ? [
-//                    'id' => $zA->id,
-//                    'po' => $zA->id_trasa_po,
-//                    'kr' => $zA->id_trasa_kr,
-//                ] : null,
-//
-//                'zB' => $zB ? [
-//                    'id' => $zB->id,
-//                    'po' => $zB->id_trasa_po,
-//                    'kr' => $zB->id_trasa_kr,
-//                ] : null,
-//            ]);
+            // =====================================================
+            // ПРВ ИЛИ ПОСЛЕДЕН СТОЛБ
+            // =====================================================
 
-            $grrVpro = (($g->grr_lpro ?? 0) + ($g->grr_dpro ?? 0));
-            $grrVzaj = (($g->grr_lzaj ?? 0) + ($g->grr_dzaj ?? 0));
+            if (!$zA && $zB) {$zA = $zB;$zB = null;}
+            if ($isFirst || $isLast) {$zB = null;}
+            if ($zA && $zB && $zA->id == $zB->id) {$zB = null;}
+            if (!$zA) {
+                throw new \RuntimeException(
+                    "Missing Zatpol for tower {$stBr}"
+                );
+            }
+
+            // =====================================================
+            // ПРОВЕРКА ЗА ДИФЕРЕНЦИЈАЛНИ СИЛИ
+            // =====================================================
+
+            $hasDifferentialForces = false;
+
+            if ($zA && $zB) {
+
+                $differentNapPro = abs((float)$zA->nap_pro - (float)$zB->nap_pro) > 0.000001;
+                $differentNapZaj = $hasGround && abs((float)$zA->nap_zaj - (float)$zB->nap_zaj) > 0.000001;
+                $hasDifferentialForces = $differentNapPro || $differentNapZaj;
+            }
+
+            // =====================================================
+            // ПРЕСМЕТКА НА СИЛИ
+            // =====================================================
+
+            if ($hasDifferentialForces) {
+
+                $forces = $this->calculateDifferentialForcesForTower($g, $zA, $zB, $project, $trasa);
+
+            } else {
+
+                $forces = $this->calculateForcesForTower($g, $zA, $zB, $project, $trasa, $tower, $trafo, $stBr, $gapres);
+            }
+
+            // =====================================================
+            // ГРАВИТАЦИОНИ РАСПОНИ
+            // =====================================================
+
+            $grrVpro = ($g->grr_lpro ?? 0) + ($g->grr_dpro ?? 0);
+            $grrVzaj = ($g->grr_lzaj ?? 0) + ($g->grr_dzaj ?? 0);
+
+            // =====================================================
+            // ФОРМИРАЊЕ НА ПОДАТОЦИТЕ
+            // =====================================================
+            $differentialSummary = [];
+
+            if ($hasDifferentialForces) {
+
+                $differentialSummary = [
+                    'nap_pro_a' => (float)$zA->nap_pro,
+                    'nap_pro_b' => (float)$zB->nap_pro,
+                    'nap_zaj_a' => $hasGround ? (float)$zA->nap_zaj : null,
+                    'nap_zaj_b' => $hasGround ? (float)$zB->nap_zaj : null,
+                    'kndt' => max((float)$zA->kndt, (float)$zB->kndt),
+                    'kidt' => max((float)$zA->kidt, (float)$zB->kidt),
+                    'priv' => max((float)$zA->priv, (float)$zB->priv),
+                ];
+            }
+
 
             $data[] = [
+
                 'number' => $index + 1,
+                'has_differential_forces' => $hasDifferentialForces,
                 'summary' => [
                     'br_stolb' => $stBr,
-                    'stac_t'   => (float)($g->stac_t ?? 0),
+                    'stac_t' => (float)($g->stac_t ?? 0),
                     'id_trasa' => (int)($g->id_trasa ?? 0),
-                    'tower_type' => $tower->type
-                        ?? $tower->tip
-                            ?? $tower->name
-                            ?? $trafo->ime
-                            ?? '',
-                    'insulator' => trim(
-                        (optional($trasa->insulator1)->type ?? '') .
-                        (optional($trasa->insulator2)->type ? '/' . optional($trasa->insulator2)->type : '')
+                    'tower_type' => $tower->name ?? $tower->type ?? $tower->name ?? $trafo->ime ?? '',
+                    'insulator' => trim((optional($trasa->insulator1)->type ?? '') . (optional($trasa->insulator2)->type ? '/' . optional($trasa->insulator2)->type : '')
                     ),
-                    'agol_t'   => (float)($trasa->agol_tr ?? $g->agol_t ?? 0),
-                    'sre_ras'  => (float)($g->sre_ras ?? 0),
+                    'agol_t' => (float)($trasa->agol_tr ?? $g->agol_t ?? 0),
+                    'sre_ras' => (float)($g->sre_ras ?? 0),
                     'grr_vpro' => (float)$grrVpro,
                     'grr_vzaj' => (float)$grrVzaj,
+                    ...$differentialSummary,
                 ],
-
-                'forces' => $this->calculateForcesForTower(
-                    $g,
-                    $zA,
-                    $zB,
-                    $project,
-                    $trasa,
-                    $tower,
-                    $trafo,
-                    $stBr,
-                    $gapres
-                ),
+                'forces' => $forces,
             ];
         }
 
         return [
             'data' => [
-                'data'    => $data,
+                'data' => $data,
                 'project' => $project,
             ],
         ];
@@ -671,7 +729,7 @@ class ProjectsServices
 //    ]);
 //}
 
-        if ($specification === 'N') {
+        if ($specification === 'N'||$specification === 'S') {
 
             // ТАБЕЛА 1 =========================================================================================================
             $vxA =null;
@@ -816,7 +874,7 @@ class ProjectsServices
 
             $zxA = 2 * $preseZ * $naprmZ * $sinHalf;
             $zyA = null;
-            $zzA = ($preseZ * $tovz1 * $grLz) + ($preseZ * $tovz1b * $grDz);
+            $zzA = ($preseZ * $tovz1 * $grLz) + ($preseZ * $tovz1 * $grDz);
 
 //            dd([
 //                'zB'  => $zB,
@@ -842,7 +900,7 @@ class ProjectsServices
                 $vxB = $brojPs * 0.001 * $dijamP * $pritVe * $sreR;
             }
             $vyB = null;
-            $vzB = $brojPs * $preseP * $tovp * $grVp + + $izoMass1 + $izoMass2;
+            $vzB = $brojPs * $preseP * $tovp * $grVp + $izoM1 + $izoM2;
             $zxB = 0.001 * $dijamZ * $pritVe * $sreR + 4 * ($preseZ * $naprmZ * $sinHalf) / 3;
             if ($stoMa == 0) {
                 $zxB = 0.001 * $dijamZ * $pritVe * $sreR;
@@ -857,7 +915,7 @@ class ProjectsServices
             if ($agoTra < 28.955) {
                 $vyC = $brojPs * 0.001 * $dijamP * $pritVe * $sreR * 0.25;
             }
-            $vzC = $brojPs * $preseP * $tovp * $grVp + + $izoMass1 + $izoMass2;
+            $vzC = $brojPs * $preseP * $tovp * $grVp + + $izoM1 + $izoM2;
             $zxC = 4 * ($preseZ * $naprmZ * $sinHalf) / 3;
             $zyC = 0.001 * $dijamZ * $pritVe * $sreR * $sinHalf;
             if ($agoTra < 28.955) {
@@ -872,7 +930,7 @@ class ProjectsServices
             if ($agoTra == 0 && $izoM2 == 0) {
                 $vyD = $brojPs * $naprmP * $preseP;
             }
-            $vzD = $brojPs * $preseP * $tovp * $grVp + + $izoMass1 + $izoMass2;
+            $vzD = $brojPs * $preseP * $tovp * $grVp + + $izoM1 + $izoM2;
             $zxD = 2 * ($preseZ * $naprmZ * $sinHalf) / 3;
             $zyD = 2 * ($preseZ * $naprmZ * $cosHalf) / 3;
             if ($agoTra == 0 && $izoM2 == 0) {
@@ -929,7 +987,7 @@ class ProjectsServices
                 if ($isFirstOrLast) {
                     $vyPP = $brojPs * $naprmP * $preseP * $this->cosDeg($agoTra);
                 }
-                $vzPP = ($brojPs * $preseP * $tovp1 * $grLp) + ($brojPs * $preseP * $tovp1b * $grDp) +  $izoMass1 + $izoMass2;
+                $vzPP = $vzA;
 
                 $vxNP = $brojPs * 2 * $preseP * $naprmP * $sinHalf;
                 $vzNP = $vzPP;
@@ -966,6 +1024,346 @@ class ProjectsServices
         ];
     }
 
+    private function calculateDifferentialForcesForTower($g, $zA, $zB, $project, $trasa): array
+    {
+        if (!$zA || !$zB || $zA->id == $zB->id) {
+            throw new \RuntimeException(
+                "Missing adjacent Zatpol for tower {$g->br_stolb}"
+            );
+        }
+
+        $hasGround = (int)($project->num_ground_wires ?? 0) > 0;
+
+        // =========================================================
+        // ОСНОВНИ ПАРАМЕТРИ
+        // =========================================================
+
+        $preseP = (float)(optional($project->conductors)->cross_section ?? 0);
+        $preseZ = $hasGround ? (float)(optional($project->groundWires)->cross_section ?? 0) : 0;
+        $dijamP = (float)(optional($project->conductors)->diameter ?? 0);
+        $dijamZ = $hasGround ? (float)(optional($project->groundWires)->diameter ?? 0) : 0;
+        $brojPs = (float)($project->num_cond_systems ?? 1);
+        $agoTra = (float)($trasa->agol_tr ?? 0);
+
+        // =========================================================
+        // ГРАВИТАЦИОНИ И СРЕДЕН РАСПОН
+        // =========================================================
+
+        $grVp = (float)($g->grr_vpro ?? 0);
+        $grVz = $hasGround ? (float)($g->grr_vzaj ?? 0) : 0;
+        $sreR = (float)($g->sre_ras ?? 0);
+
+        // =========================================================
+        // НАПРЕГАЊА ВО ДВЕТЕ ЗАТЕЗНИ ПОЛИЊА
+        // =========================================================
+
+        $naprP1 = (float)$zA->nap_pro;
+        $naprP2 = (float)$zB->nap_pro;
+        $naprZ1 = $hasGround ? (float)$zA->nap_zaj : 0;
+        $naprZ2 = $hasGround ? (float)$zB->nap_zaj : 0;
+
+        // =========================================================
+        // КЛИМАТСКИ УСЛОВИ
+        // =========================================================
+
+        $knDta = (float)($zA->kndt ?? 0);
+        $knDtb = (float)($zB->kndt ?? 0);
+        $knDtm = max($knDta, $knDtb);
+        $pritVe1 = (float)($zA->priv ?? 0);
+        $pritVe2 = (float)($zB->priv ?? 0);
+        $pritVe = max($pritVe1, $pritVe2);
+
+        // =========================================================
+        // СПЕЦИФИЧНИ ТОВАРИ
+        // =========================================================
+
+        $tovp = (float)($zA->tovpro ?? 0);
+
+        $tovp1a = (float)($zA->tovpro_1 ?? 0);
+        $tovp1b = (float)($zB->tovpro_1 ?? 0);
+        $tovp1m = max($tovp1a, $tovp1b);
+        $tovz = $hasGround ? (float)($zA->tovzaj ?? 0) : 0;
+        $tovz1a = $hasGround ? (float)($zA->tovzaj_1 ?? 0) : 0;
+        $tovz1b = $hasGround ? (float)($zB->tovzaj_1 ?? 0) : 0;
+        $tovz1m = max($tovz1a, $tovz1b);
+
+        // =========================================================
+        // МАСИ НА ИЗОЛАЦИОНИТЕ ВЕРИГИ
+        // =========================================================
+
+        $izoM1 = (float)(optional($trasa->insulator1)->mass ?? 0);
+        $izoMd1 = (float)(optional($trasa->insulator1)->massd ?? 0);
+        $izoM2 = (float)(optional($trasa->insulator2)->mass ?? 0);
+        $izoMd2 = (float)(optional($trasa->insulator2)->massd ?? 0);
+        $izoMass1 = $izoM1 + $knDtm * ($izoMd1 - $izoM1);
+        $izoMass2 = $izoM2 + $knDtm * ($izoMd2 - $izoM2);
+
+        // =========================================================
+        // ТРИГОНОМЕТРИСКИ ФУНКЦИИ
+        // =========================================================
+
+        $sinHalf = $this->sinDeg($agoTra / 2);
+        $cosHalf = $this->cosDeg($agoTra / 2);
+
+        // =========================================================
+        // ЧЛЕН 69 т.1 - A
+        // =========================================================
+
+        $vxA = $brojPs * $preseP * ($naprP1 + $naprP2) * $sinHalf;
+        $vyA = $brojPs * $preseP * abs($naprP1 - $naprP2) * $cosHalf;
+        $vzA = $brojPs * $preseP * $tovp1m * $grVp + $izoMass1 + $izoMass2;
+        $zxA = $preseZ * ($naprZ1 + $naprZ2) * $sinHalf;
+        $zyA = $preseZ * abs($naprZ1 - $naprZ2) * $cosHalf;
+        $zzA = $preseZ * $tovz1m * $grVz;
+        $sxA = null;
+        $syA = null;
+
+        // =========================================================
+        // ЧЛЕН 69 т.1 - B
+        // =========================================================
+
+        $vxB = $brojPs * 0.001 * $dijamP * $pritVe * $sreR + 2 * ($preseP * ($naprP1 + $naprP2) * $sinHalf) / 3;
+        $vyB = $brojPs * 2 * ($preseP * abs($naprP1 - $naprP2) * $cosHalf) / 3;
+        $vzB = $brojPs * $preseP * $tovp * $grVp + $izoM1 + $izoM2;
+        $zxB = 0.001 * $dijamZ * $pritVe * $sreR + 2 * ($preseZ * ($naprZ1 + $naprZ2) * $sinHalf) / 3;
+        $zyB = 2 * ($preseZ * abs($naprZ1 - $naprZ2) * $cosHalf) / 3;
+        $zzB = $preseZ * $tovz * $grVz;
+        $sxB = 2.6 * $pritVe;
+        $syB = null;
+
+        // =========================================================
+        // ЧЛЕН 69 т.1 - C
+        // =========================================================
+
+        $vxC = $brojPs * 2 * ($preseP * ($naprP1 + $naprP2) * $sinHalf) / 3;
+        $vyC = $brojPs * 0.001 * $dijamP * $pritVe * $sreR * 0.25 + $brojPs * 2 * ($preseP * abs($naprP1 - $naprP2) * $cosHalf) / 3;
+        $vzC = $vzB;
+        $zxC = 2 * ($preseZ * ($naprZ1 + $naprZ2) * $sinHalf) / 3;
+        $zyC = 0.001 * $dijamZ * $pritVe * $sreR * 0.25 + 2 * ($preseZ * abs($naprZ1 - $naprZ2) * $cosHalf) / 3;
+        $zzC = $zzB;
+        $sxC = null;
+        $syC = 2.6 * $pritVe;
+
+        // =========================================================
+        // ЧЛЕН 69 т.2 - D1
+        // =========================================================
+
+        $vxD1 = 2 * ($brojPs * $preseP * $naprP1 * $sinHalf) / 3;
+        $vyD1 = 2 * ($brojPs * $preseP * $naprP1 * $cosHalf) / 3;
+        $vzD1 = $vzA;
+        $zxD1 = 2 * ($preseZ * $naprZ1 * $sinHalf) / 3;
+        $zyD1 = 2 * ($preseZ * $naprZ1 * $cosHalf) / 3;
+        $zzD1 = $zzA;
+        $sxD1 = null;
+        $syD1 = null;
+
+        // =========================================================
+        // ЧЛЕН 69 т.2 - D2
+        // =========================================================
+
+        $vxD2 = 2 * ($brojPs * $preseP * $naprP2 * $sinHalf) / 3;
+        $vyD2 = 2 * ($brojPs * $preseP * $naprP2 * $cosHalf) / 3;
+        $vzD2 = $vzA;
+        $zxD2 = 2 * ($preseZ * $naprZ2 * $sinHalf) / 3;
+        $zyD2 = 2 * ($preseZ * $naprZ2 * $cosHalf) / 3;
+        $zzD2 = $zzA;
+        $sxD2 = null;
+        $syD2 = null;
+
+        // =========================================================
+        // ЧЛЕН 70 т.2 - ПРВО ЗАТЕЗНО ПОЛЕ
+        // =========================================================
+
+        // PP - E1
+
+        $vxE1 = $brojPs * $preseP * $naprP1 * $sinHalf;
+        $vyE1 = $brojPs * $preseP * $naprP1 * $cosHalf;
+        $vzE1 = $vzA;
+
+        $zxE1 = null;
+        $zyE1 = null;
+        $zzE1 = null;
+
+        // NP - E2
+
+        $vxE2 = $vxA;
+        $vyE2 = $vyA;
+        $vzE2 = $vzA;
+
+        $zxE2 = $zxA;
+        $zyE2 = $zyA;
+        $zzE2 = $zzA;
+
+        // PZ - F1
+
+        $vxF1 = null;
+        $vyF1 = null;
+        $vzF1 = null;
+
+        $zxF1 = $preseZ * $naprZ1 * $sinHalf;
+        $zyF1 = $preseZ * $naprZ1 * $cosHalf;
+        $zzF1 = $zzA;
+
+        // NP - F2
+
+        $vxF2 = $vxA;
+        $vyF2 = $vyA;
+        $vzF2 = $vzA;
+
+        $zxF2 = null;
+        $zyF2 = null;
+        $zzF2 = null;
+
+        // =========================================================
+        // ЧЛЕН 70 т.2 - ВТОРО ЗАТЕЗНО ПОЛЕ
+        // =========================================================
+
+        // PP - G1
+
+        $vxG1 = $brojPs * $preseP * $naprP2 * $sinHalf;
+        $vyG1 = $brojPs * $preseP * $naprP2 * $cosHalf;
+        $vzG1 = $vzA;
+
+        $zxG1 = null;
+        $zyG1 = null;
+        $zzG1 = null;
+
+        // NP - G2
+
+        $vxG2 = $vxA;
+        $vyG2 = $vyA;
+        $vzG2 = $vzA;
+
+        $zxG2 = $zxA;
+        $zyG2 = $zyA;
+        $zzG2 = $zzA;
+
+        // PZ - H1
+
+        $vxH1 = null;
+        $vyH1 = null;
+        $vzH1 = null;
+
+        $zxH1 = $preseZ * $naprZ2 * $sinHalf;
+        $zyH1 = $preseZ * $naprZ2 * $cosHalf;
+        $zzH1 = $zzA;
+
+        // NP - H2
+
+        $vxH2 = $vxA;
+        $vyH2 = $vyA;
+        $vzH2 = $vzA;
+
+        $zxH2 = null;
+        $zyH2 = null;
+        $zzH2 = null;
+
+        // =========================================================
+        // ФОРМИРАЊЕ НА ТАБЕЛАТА - 13 РЕДОВИ
+        // =========================================================
+
+        return [
+
+            // ЧЛЕН 69 т.1
+
+            [
+                'group' => 'Член 69 т.1',
+                'group_id' => 1,
+                'code' => 'A',
+                'data' => $this->forceRow($vxA, $vyA, $vzA, $zxA, $zyA, $zzA, $sxA, $syA),
+            ],
+
+            [
+                'group' => 'Член 69 т.1',
+                'group_id' => 1,
+                'code' => 'B',
+                'data' => $this->forceRow($vxB, $vyB, $vzB, $zxB, $zyB, $zzB, $sxB, $syB),
+            ],
+
+            [
+                'group' => 'Член 69 т.1',
+                'group_id' => 1,
+                'code' => 'C',
+                'data' => $this->forceRow($vxC, $vyC, $vzC, $zxC, $zyC, $zzC, $sxC, $syC),
+            ],
+
+            // ЧЛЕН 69 т.2
+
+            [
+                'group' => 'Член 69 т.2',
+                'group_id' => 2,
+                'code' => 'D1',
+                'data' => $this->forceRow($vxD1, $vyD1, $vzD1, $zxD1, $zyD1, $zzD1, $sxD1, $syD1),
+            ],
+
+            [
+                'group' => 'Член 69 т.2',
+                'group_id' => 2,
+                'code' => 'D2',
+                'data' => $this->forceRow($vxD2, $vyD2, $vzD2, $zxD2, $zyD2, $zzD2, $sxD2, $syD2),
+            ],
+
+            // ЧЛЕН 70 т.2 - ПРВО ЗАТЕЗНО ПОЛЕ
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 3,
+                'code' => 'PP',
+                'data' => $this->forceRow($vxE1, $vyE1, $vzE1, $zxE1, $zyE1, $zzE1, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 3,
+                'code' => 'NP',
+                'data' => $this->forceRow($vxE2, $vyE2, $vzE2, $zxE2, $zyE2, $zzE2, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 3,
+                'code' => 'PZ',
+                'data' => $this->forceRow($vxF1, $vyF1, $vzF1, $zxF1, $zyF1, $zzF1, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 3,
+                'code' => 'NP',
+                'data' => $this->forceRow($vxF2, $vyF2, $vzF2, $zxF2, $zyF2, $zzF2, null, null),
+            ],
+
+            // ЧЛЕН 70 т.2 - ВТОРО ЗАТЕЗНО ПОЛЕ
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 4,
+                'code' => 'PP',
+                'data' => $this->forceRow($vxG1, $vyG1, $vzG1, $zxG1, $zyG1, $zzG1, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 4,
+                'code' => 'NP',
+                'data' => $this->forceRow($vxG2, $vyG2, $vzG2, $zxG2, $zyG2, $zzG2, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 4,
+                'code' => 'PZ',
+                'data' => $this->forceRow($vxH1, $vyH1, $vzH1, $zxH1, $zyH1, $zzH1, null, null),
+            ],
+
+            [
+                'group' => 'Член 70 т.2',
+                'group_id' => 4,
+                'code' => 'NP',
+                'data' => $this->forceRow($vxH2, $vyH2, $vzH2, $zxH2, $zyH2, $zzH2, null, null),
+            ],
+        ];
+    }
     private function forceRow(
         $vx = null,
         $vy = null,
@@ -1638,11 +2036,9 @@ class ProjectsServices
              * ---------------------------------------------------------
              */
 
-            $idTrasa = (int)$r->id_trasa;
-
-            $z = $zatpol->first(function ($item) use ($idTrasa) {
-                return (int)$item->id_trasa_po <= $idTrasa
-                    && (int)$item->id_trasa_kr >= $idTrasa;
+            $z = $zatpol->first(function ($item) use ($stac1) {
+                return (float)$item->stac_po <= $stac1
+                    && (float)$item->stac_kr > $stac1;
             });
 
             if (!$z) {

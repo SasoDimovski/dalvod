@@ -104,9 +104,13 @@ class TowersServices
     {
         $tower = new Towers();
         $voltages = $this->towersRepositories->getAllVoltages();
+        $towersType = $this->towersRepositories->getAllTowersTypes();
+        $towerA = $this->towersRepositories->getAllTowersA();
         return ['data' => [
             'tower' => $tower,
             'voltages' => $voltages,
+            'towersType' => $towersType,
+            'towerA' => $towerA,
         ]];
     }
 

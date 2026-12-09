@@ -422,7 +422,35 @@
                                     </select>
                                 </div>
 
+                                <div class="col-sm-12 col-md-2 col-lg-2 col-xl-2">
+                                    <?php
+                                    $name = 'specification';
+                                    $desc = __('towers.specification');
+                                    $desc_long = __('towers.specification_des');
+                                    $options = [
+                                        '' => '',
+                                        'A' => 'A (Аголен)',
+                                        'N' => 'N (Носечки)',
+                                        'S' => 'S (Специјален)',
 
+                                    ];
+
+                                    $value = app('request')->input($name) ? app('request')->input($name) : null;
+                                    $style = app('request')->input($name) ? $global_style : null;
+                                    $x = app('request')->input($name) ? ('    x') : null;
+                                    ?>
+                                    <label class="control-label" title="{{$desc_long}}">{{ $desc }}
+                                        <b onclick="deleteSearchField('{{$name}}', this)" style="{{$style}}"
+                                           title="{{__('global.delete_search_field')}}">{{$x}}</b></label>
+                                    <select id="{{ $name }}" name="{{ $name }}" class="form-control form-control-sm" onchange="this.form.submit()" title="{{$desc_long}}">
+                                        @foreach($options as $value => $label)
+                                            <option value="{{ $value }}"
+                                                {{ app('request')->input($name)  == $value ? 'selected' : '' }}>
+                                                {{ $label }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
 
 
                             </div>
@@ -620,6 +648,23 @@
                                                     $column_name = 'vis';
                                                     $column_desc = __('towers.vis');
                                                     $column_desc_long = __('towers.vis_des');
+                                                    $query_sort = request()->query('sort');
+                                                    $style_acs_desc = match (true) {
+                                                        $query_sort == 'asc' && $order == $column_name => 'asc',
+                                                        $query_sort == 'desc' && $order == $column_name => 'desc',
+                                                        default => $style_acs_desc = '',
+                                                    };
+                                                    ?>
+                                                <th class="sortable {{$style_acs_desc}}"
+                                                    style="white-space: nowrap; width: 1px;"
+                                                    onclick="orderBy('{{$column_name}}','{{$sort}}')" title="{{$column_desc_long}}">{{$column_desc}}
+                                                    &nbsp;&nbsp;&nbsp;&nbsp;
+                                                </th>
+                                                {{-- ========================================================================--}}
+                                                    <?php
+                                                    $column_name = 'specification';
+                                                    $column_desc = __('towers.specification');
+                                                    $column_desc_long = __('towers.specification_des');
                                                     $query_sort = request()->query('sort');
                                                     $style_acs_desc = match (true) {
                                                         $query_sort == 'asc' && $order == $column_name => 'asc',
@@ -834,6 +879,7 @@
 
                                                     <td>{!! highlightSearch($tower->towerType->name, 'id_tower_type', $global_style_search) !!}</td>
                                                     <td>{!! highlightSearch($tower->vis, 'vis', $global_style_search) !!}</td>
+                                                    <td>{!! highlightSearch($tower->specification, 'specification', $global_style_search) !!}</td>
                                                     <td>{!! highlightSearch($tower->voltage, 'voltage', $global_style_search) !!}</td>
                                                     <td>{!! highlightSearch($tower->angle, 'ag', $global_style_search) !!}</td>
                                                     <td>{!! highlightSearch($tower->mass, 'mass', $global_style_search) !!}

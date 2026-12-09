@@ -28,6 +28,7 @@ class TowersRepositories
         $columns = [
             'id'   => 'number',
             'name'  => 'string',
+            'specification'  => 'string',
             'id_tower_type'  => 'number',
             'id_tower_a'  => 'number',
             'voltage'  => 'number',
@@ -137,6 +138,8 @@ class TowersRepositories
         if($tower) {
             $tower->sif = $data->sif;
             $tower->name = $data->name;
+            $tower->type = $data->type;
+            $tower->specification = $data->specification;
             $tower->id_tower_type = $data->id_tower_type;
             $tower->id_tower_a = $data->id_tower_a;
             $tower->voltage = $data->voltage;
@@ -168,6 +171,8 @@ class TowersRepositories
       $tower= Towers::create([
             'sif' => $TowersDto->sif,
             'name' => $TowersDto->name,
+            'type' => $TowersDto->type,
+            'specification' => $TowersDto->specification,
             'id_tower_type' => $TowersDto->id_tower_type,
             'id_tower_a' => $TowersDto->id_tower_a,
             'voltage' => $TowersDto->voltage,

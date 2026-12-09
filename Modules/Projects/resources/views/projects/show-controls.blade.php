@@ -674,7 +674,102 @@
 
                                             </div>
                                         </div>
+                                        {{--=========================================================--}}
+                                        {{-- KONSILI - Контрола на сили на столбовите --}}
+                                        {{--=========================================================--}}
 
+                                        <button class="btn btn-success">
+                                            <b>{{ __('projects.show-controls.konsili') }}</b>
+                                        </button>
+
+                                        <div class="card card-danger mb-3">
+                                            <div class="card-body">
+
+                                                @if(!isset($konsili))
+
+                                                    <div class="row">
+                                                        <span style="color: #a71d2a">{{ __('projects.show-controls.konsili_not_calculated') }}</span>
+                                                    </div>
+
+                                                @elseif(($konsili['count'] ?? 0) > 0)
+
+                                                    <div class="row">
+                                                        <span style="color: #a71d2a">{{ __('projects.show-controls.konsili_no') }} ({{ $konsili['count'] }})</span>
+                                                    </div>
+
+                                                    <div class="row scrollmenu">
+
+                                                        <table class="table_grid">
+
+                                                            <thead>
+                                                            <tr>
+                                                                <th class="text-center">{{ __('projects.show-controls.br_stolb') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.tower_name') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.stac') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.id_trasa') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.konsili_force') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.konsili_calculated') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.konsili_allowed') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.konsili_difference') }}</th>
+                                                                <th class="text-center">{{ __('projects.show-controls.konsili_percentage') }}</th>
+                                                            </tr>
+                                                            </thead>
+
+                                                            <tbody>
+
+                                                            @foreach($konsili['items'] as $item)
+
+                                                                @foreach($item['forces'] as $force)
+
+                                                                    <tr>
+
+                                                                        @if($loop->first)
+                                                                            <td class="text-center" rowspan="{{ count($item['forces']) }}" style="vertical-align: middle">{{ $item['br_stolb'] }}</td>
+                                                                            <td class="text-center" rowspan="{{ count($item['forces']) }}" style="vertical-align: middle">{{ $item['tower_name'] }}</td>
+                                                                            <td class="text-center" rowspan="{{ count($item['forces']) }}" style="vertical-align: middle">{{ number_format($item['stac_t'], 2, '.', '') }}</td>
+                                                                            <td class="text-center" rowspan="{{ count($item['forces']) }}" style="vertical-align: middle">{{ $item['id_trasa'] }}</td>
+                                                                        @endif
+
+                                                                        {{-- Ознака на силата --}}
+                                                                        <td class="text-center"><b>{{ strtoupper($force['force']) }}</b></td>
+                                                                        {{-- Пресметана сила --}}
+                                                                        <td class="text-center" style="background-color: #ffafaf">{{ number_format($force['calculated'], 2, '.', '') }}</td>
+                                                                        {{-- Дозволена сила --}}
+                                                                        <td class="text-center">{{ number_format($force['allowed'], 2, '.', '') }}</td>
+                                                                        {{-- Пречекорување --}}
+                                                                        <td class="text-center" style="color: #a71d2a; font-weight: bold">{{ number_format($force['difference'], 2, '.', '') }}</td>
+                                                                        {{-- Искористеност --}}
+                                                                        <td class="text-center" style="color: #a71d2a; font-weight: bold">
+                                                                            @if($force['percentage'] !== null)
+                                                                                {{ number_format($force['percentage'], 2, '.', '') }}%
+                                                                            @else
+                                                                                —
+                                                                            @endif
+
+                                                                        </td>
+
+                                                                    </tr>
+
+                                                                @endforeach
+
+                                                            @endforeach
+
+                                                            </tbody>
+
+                                                        </table>
+
+                                                    </div>
+
+                                                @else
+
+                                                    <div class="row"><span style="color: #00A000">{{ __('projects.show-controls.konsili_ok') }}</span></div>
+
+                                                @endif
+
+                                            </div>
+                                        </div>
+
+                                        {{--=========================================================--}}
                                         {{--=========================================================--}}
 
                                         {{-- KONVIS - Контрола на висината на спроводниците над теренот --}}
@@ -800,15 +895,18 @@
 
                                                     {{-- Порака кога сите висини се дозволени --}}
                                                     <div class="row">
-                <span style="color: #00A000">
-                    {{ __('projects.show-controls.konvis_ok') }}
-                </span>
+                                                                <span style="color: #00A000">
+                                                                    {{ __('projects.show-controls.konvis_ok') }}
+                                                                </span>
                                                     </div>
 
                                                 @endif
 
                                             </div>
                                         </div>
+                                        {{--=========================================================--}}
+
+
 
                                         {{--=========================================================--}}
 

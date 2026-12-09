@@ -7,10 +7,17 @@ use App\Models\Projects;
 use App\Models\Trasa;
 use App\Models\Zatpol;
 use App\Models\Raspres;
+use App\Services\Responses\ResponseError;
 use Illuminate\Support\Facades\DB;
 
 class Controls
 {
+    protected ?string $classPath;
+    public function __construct()
+    {
+        $this->classPath = __DIR__ . '/' . class_basename(__CLASS__) . '.php';
+    }
+
     public function kongras(int $projectId): array
     {
         $rows = Gapres::with(['trasa.tower', 'trasa.trafo'])
@@ -21,8 +28,10 @@ class Controls
 
         if ($rows->isEmpty()) {
             return [
-                'count' => 0,
-                'items' => [],
+                'status' => 'error',
+                'method' => 'kongras(int $projectId)',
+                'path' =>  $this->classPath,
+                'message' => "Грешка во влезните податоци, табелата Gapres е празна",
             ];
         }
 
@@ -55,6 +64,7 @@ class Controls
 
                 $errors[] = [
 
+
                     'raspon_br' => $brStolb . '-' . ($nextRow->br_stolb ?? $brStolb),
 
                     'start' => [
@@ -79,6 +89,7 @@ class Controls
         }
 
         return [
+            'status' => 'success',
             'count' => count($errors),
             'items' => $errors,
         ];
@@ -93,13 +104,15 @@ class Controls
             ->get()
             ->values();
 
+
         if ($rows->count() < 2) {
             return [
-                'count' => 0,
-                'items' => [],
+                'status' => 'error',
+                'method' => 'konelras(int $projectId)',
+                'path' =>  $this->classPath,
+                'message' => "Грешка во влезните податоци, табелата Gapres има помалку од два записа",
             ];
         }
-
         $hasGroundWire = !empty($project->id_ground_wires);
 
         $errors = [];
@@ -172,6 +185,7 @@ class Controls
         }
 
         return [
+            'status' => 'success',
             'count' => count($errors),
             'items' => $errors,
         ];
@@ -188,8 +202,10 @@ class Controls
 
         if ($rows->isEmpty()) {
             return [
-                'count' => 0,
-                'items' => [],
+                'status' => 'error',
+                'method' => 'konsrras(int $projectId)',
+                'path' =>  $this->classPath,
+                'message' => "Грешка во влезните податоци, табелата Gapres е празна",
             ];
         }
 
@@ -215,40 +231,19 @@ class Controls
                 $errors[] = [
 
                     'br_stolb' => $brStolb,
-
-                    'raspon_br' => $brStolb . '-' .
-                        ($nextRow->br_stolb ?? $brStolb),
-
+                    'raspon_br' => $brStolb . '-' . ($nextRow->br_stolb ?? $brStolb),
                     'start' => [
                         'br_stolb' => $brStolb,
                         'id_trasa' => (int) ($row->id_trasa ?? 0),
-                        'stac_t' => (float) (
-                            $startTrasa->stac_t ?? $row->stac_t ?? 0
-                        ),
-                        'tower_name' => $startTrasa
-                            ? (
-                                optional($startTrasa->tower)->name
-                                ?? optional($startTrasa->trafo)->ime
-                                ?? ''
-                            )
-                            : '',
+                        'stac_t' => (float) ($startTrasa->stac_t ?? $row->stac_t ?? 0),
+                        'tower_name' => $startTrasa ? (optional($startTrasa->tower)->name ?? optional($startTrasa->trafo)->ime ?? '') : '',
                     ],
-
                     'end' => [
                         'br_stolb' => (int) ($nextRow->br_stolb ?? 0),
                         'id_trasa' => (int) ($nextRow->id_trasa ?? 0),
-                        'stac_t' => (float) (
-                            $endTrasa->stac_t ?? $nextRow->stac_t ?? 0
-                        ),
-                        'tower_name' => $endTrasa
-                            ? (
-                                optional($endTrasa->tower)->name
-                                ?? optional($endTrasa->trafo)->ime
-                                ?? ''
-                            )
-                            : '',
+                        'stac_t' => (float) ($endTrasa->stac_t ?? $nextRow->stac_t ?? 0),
+                        'tower_name' => $endTrasa ? (optional($endTrasa->tower)->name ?? optional($endTrasa->trafo)->ime ?? '') : '',
                     ],
-
                     'sr_raspon' => $sreRas,
                     'sr_ras_st' => $srRasSt,
                     'sr_razlik' => $srRaz,
@@ -257,6 +252,7 @@ class Controls
         }
 
         return [
+            'status' => 'success',
             'count' => count($errors),
             'items' => $errors,
         ];
@@ -265,11 +261,7 @@ class Controls
 
     public function konagot(int $projectId): array
     {
-        $project = Projects::with([
-            'voltages',
-            'conductors',
-        ])->findOrFail($projectId);
-
+        $project = Projects::with(['voltages', 'conductors',])->findOrFail($projectId);
 
         $gapres = Gapres::with(['trasa.tower', 'trasa.trafo'])
             ->where('id_project', $projectId)
@@ -277,11 +269,29 @@ class Controls
             ->get()
             ->values();
 
+        if ($gapres->isEmpty()) {
+            return [
+                'status' => 'error',
+                'method' => 'konagot(int $projectId)',
+                'path' =>  $this->classPath,
+                'message' => "Грешка во влезните податоци, табелата Gapres е празна",
+            ];
+        }
+
 
         $zatpol = Zatpol::where('id_project', $projectId)
-            ->orderBy('id_trasa_po', 'asc')
+            ->orderBy('stac_po', 'asc')
             ->get()
             ->values();
+
+        if ($zatpol->isEmpty()) {
+            return [
+                'status' => 'error',
+                'method' => 'konagot(int $projectId)',
+                'path' =>  $this->classPath,
+                'message' => "Грешка во влезните податоци, табелата Zatpol е празна",
+            ];
+        }
 
         $angleData = [];
         $angleErrors = [];
@@ -301,33 +311,10 @@ class Controls
             default => null,
         };
 
-        $sinD = static fn (float $v): float => sin(deg2rad($v));
-        $atanD = static fn (float $v): float => rad2deg(atan($v));
-
-        $acosD = static function (float $v): float {
-            if ($v < -1 || $v > 1) {
-                throw new \DomainException('Invalid acos argument: ' . $v);
-            }
-            return rad2deg(acos($v));
-        };
-
-        $asinD = static function (float $v): float {
-            if ($v < -1 || $v > 1) {
-                throw new \DomainException('Invalid asin argument: ' . $v);
-            }
-            return rad2deg(asin($v));
-        };
-
-        $safeDiv = static function (float $a, float $b): float {
-            if (abs($b) < 1.0e-12) {
-                throw new \DomainException('Division by zero in KONAGOT');
-            }
-            return $a / $b;
-        };
-
         // DOS табела на сигурносни растојанија
+
         [$dSig1, $dSig2, $dlaMost] = match (true) {
-            $nomNap > 1 && $nomNap <= 10  => [0.10, 0.07, 0.40],
+            $nomNap > 1 && $nomNap <= 10 => [0.10, 0.07, 0.40],
             $nomNap <= 20 && $nomNap > 10 => [0.20, 0.07, 0.50],
             $nomNap <= 35 && $nomNap > 20 => [0.30, 0.10, 0.70],
             $nomNap <= 110 && $nomNap > 35 => [0.80, 0.30, 1.50],
@@ -337,16 +324,22 @@ class Controls
                 'Unsupported voltage: ' . $nomNap
             ),
         };
-
+//dd($gapres);
         foreach ($gapres as $index => $g) {
 
             $trasa = $g->trasa;
-            if (!$trasa) {
-                throw new \RuntimeException(
-                    "Missing Trasa for Gapres ID {$g->id}"
-                );
-            }
 
+
+
+            if (!$trasa) {
+            return [
+                'status' => 'error',
+                'method' => 'konagot(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Не може да се најде запис од табелата Trasa за Gapres ID: {$g->id}",
+            ];
+        }
             $tower = $trasa->tower;
             $insulator1 = $trasa->insulator1;
             $insulator2 = $trasa->insulator2;
@@ -369,24 +362,32 @@ class Controls
 
             $isSupport = (int) ($insulator1?->support_insulator ?? 0) === 1;
 
-            // Лево и десно затезно поле
+
+            // Лево затезно поле
             $zA = $zatpol->first(
                 fn ($z) =>
-                    (int) $z->id_trasa_po < $idTrasa
-                    && (int) $z->id_trasa_kr >= $idTrasa
+                    (float) $z->stac_po < $stacSto
+                    && (float) $z->stac_kr >= $stacSto
             );
 
+
+            // Десно затезно поле
             $zB = $zatpol->first(
-                fn ($z) => (int) $z->id_trasa_po === $idTrasa
+                fn ($z) =>
+                    (float) $z->stac_po <= $stacSto
+                    && (float) $z->stac_kr > $stacSto
             );
 
             $zA ??= $zB;
             $zB ??= $zA;
 
             if (!$zA || !$zB) {
-                throw new \RuntimeException(
-                    "Missing Zatpol for tower {$stBr}"
-                );
+                return [
+                    'status' => 'error',
+                    'method' => 'konagot(int $projectId)',
+                    'path' =>  $this->classPath,
+                    'message' => "Не може да се најде затезно поле (Zatpol) за столбот:  {$stBr}",
+                ];
             }
 
             $pritVe1 = (float) $zA->priv;
@@ -398,89 +399,80 @@ class Controls
             $grVp = (float) ($g->grr_vpro ?? 0);
             $sreR = (float) ($g->sre_ras ?? 0);
 
-            $ras1 = $index > 0
-                ? (float) $gapres[$index - 1]->raspon : 0.0;
+            $ras1 = $index > 0 ? (float) $gapres[$index - 1]->raspon : 0.0;
             $ras2 = (float) ($g->raspon ?? 0);
-
-            $totR1 = $index > 0
-                ? (float) $gapres[$index - 1]->ras_totp : 0.0;
+            $totR1 = $index > 0 ? (float) $gapres[$index - 1]->ras_totp : 0.0;
             $totR2 = (float) ($g->ras_totp ?? 0);
 
-            // -----------------------------------------
+            // =========================================
             // 1. Контрола на изолаторски вериги
-            // -----------------------------------------
+            // =========================================
 
-            if (!$isSupport
-                && $stoAg <= 0
-                && $stoNap > 0
-                && !in_array($izTip, ['ENpot', 'DNpot'], true)
-            ) {
+            if (!$isSupport && $stoAg <= 0 && $stoNap > 0 && !in_array($izTip, ['ENpot', 'DNpot'], true)) {
 
                 if ($izoD <= 0) {
-                    throw new \RuntimeException(
-                        "Invalid insulator length at tower {$stBr}"
-                    );
+
+                    // "Invalid insulator length at tower {$stBr}"
+                    return [
+                        'status' => 'error',
+                        'method' => 'konagot(int $projectId)',
+                        'path' =>  $this->classPath,
+                        'message' => "Грешна должина на изолатор за столбот:  {$stBr}",
+                    ];
                 }
 
                 $agPom = 0.0;
 
                 if ($brojPs === 1) {
+
                     if ($nomNap <= 35) {
+
                         $agPom = match ($izoTied) {
                             'STAK', 'PORC' => 2.0,
                             'SILK' => 2.78,
                             default => 0.0,
                         };
+
                     } elseif ($nomNap == 110) {
+
                         if ($izoTied === 'STAK') {
                             $agPom = 3.28;
                         }
+
                         if (in_array($izTip, ['DNm', 'DNPm'], true)) {
                             $agPom = 6.76;
                         }
                     }
+
                 } else {
-                    $agPom = $atanD(0.25 / $izoD);
+
+                    $agPom = $this->atanD(0.25 / $izoD);
+
                 }
 
                 // Без insulators.sifra
+
                 $koIz = str_starts_with($izTip, 'E') ? 0.1 : 0.2;
 
-                $agKrit1 = $acosD($dSig1 / $izoD) - $agPom;
-                $agKrit2 = $acosD($dSig2 / $izoD) - $agPom;
-
-                $agKrit4 = ($stoMhr - $dSig1) > $izoD
-                    ? $acosD($dSig1 / $izoD) - $agPom
-                    : $asinD(($stoMhr - $dSig1) / $izoD) - $agPom;
-
-                $agKrit3 = ($stoMhr - $dSig2) > $izoD
-                    ? $acosD($dSig2 / $izoD) - $agPom
-                    : $asinD(($stoMhr - $dSig2) / $izoD) - $agPom;
-
+                $agKrit1 = $this->acosD($dSig1 / $izoD) - $agPom;
+                $agKrit2 = $this->acosD($dSig2 / $izoD) - $agPom;
+                $agKrit4 = ($stoMhr - $dSig1) > $izoD ? $this->acosD($dSig1 / $izoD) - $agPom : $this->asinD(($stoMhr - $dSig1) / $izoD) - $agPom;
+                $agKrit3 = ($stoMhr - $dSig2) > $izoD ? $this->acosD($dSig2 / $izoD) - $agPom : $this->asinD(($stoMhr - $dSig2) / $izoD) - $agPom;
                 $agKr1 = min($agKrit1, $agKrit4);
                 $agKr2 = min($agKrit2, $agKrit3);
-
-                $denominator = $grVp * $preseP * $brojPs
-                    * $tovp + 0.5 * $izoM;
-
+                $denominator = $grVp * $preseP * $brojPs * $tovp + 0.5 * $izoM;
                 $factor1 = $brojPs === 1 ? 0.15 : 0.15 * 0.5;
                 $factor2 = $brojPs === 1 ? 0.7 : 0.5;
-
-                $wind1 = $factor1 * $pritVe1 * $brojPs
-                    * $dijamP * 0.001 * $sreR
-                    + 0.5 * $pritVe1 * $koIz * $izoD;
-
-                $wind2 = $factor2 * $pritVe1 * $brojPs
-                    * $dijamP * 0.001 * $sreR
-                    + 0.5 * $pritVe1 * $koIz * $izoD;
-
-                $agOtkl1 = $atanD($safeDiv($wind1, $denominator));
-                $agOtkl2 = $atanD($safeDiv($wind2, $denominator));
+                $wind1 = $factor1 * $pritVe1 * $brojPs * $dijamP * 0.001 * $sreR + 0.5 * $pritVe1 * $koIz * $izoD;
+                $wind2 = $factor2 * $pritVe1 * $brojPs * $dijamP * 0.001 * $sreR + 0.5 * $pritVe1 * $koIz * $izoD;
+                $agOtkl1 = $this->atanD($this->safeDiv($wind1, $denominator));
+                $agOtkl2 = $this->atanD($this->safeDiv($wind2, $denominator));
 
                 $agOt1 = min($agOtkl1, 80.0);
                 $agOt2 = min($agOtkl2, 85.0);
 
                 // Го зачувуваме DOS условот за zab_ot1
+
                 $zabOt1 = $agOtkl1 > $agKrit1;
                 $zabOt2 = $agOt2 > $agKr2;
 
@@ -488,17 +480,7 @@ class Controls
 
                 if ($zabOt2) {
                     $tanKrit = tan(deg2rad($agKrit2));
-
-                    $teTeg = abs(
-                        (
-                            $safeDiv(
-                                $sreR * $pritVe1 * $brojPs
-                                * $dijamP * 0.001
-                                + 0.5 * $pritVe1 * $koIz * $izoD,
-                                $tanKrit
-                            ) - $denominator
-                        ) / 0.981
-                    );
+                    $teTeg = abs(($this->safeDiv($sreR * $pritVe1 * $brojPs * $dijamP * 0.001 + 0.5 * $pritVe1 * $koIz * $izoD, $tanKrit) - $denominator) / 0.981);
                 }
 
                 $item = [
@@ -518,34 +500,40 @@ class Controls
                 $angleData[] = $item;
 
                 // Финалниот DOS LOCATE користи зачувани агли
+
                 if ($agOt1 > $agKr1 || $agOt2 > $agKr2) {
                     $angleErrors[] = $item;
                 }
             }
 
-            // -----------------------------------------
+            // =========================================
             // 2. Контрола на струјни мостови
-            // -----------------------------------------
+            // =========================================
 
             if (!$isSupport && ($stoAg > 0 || $stoNap == 0)) {
 
                 if ($masaP <= 0) {
-                    throw new \RuntimeException(
-                        'Invalid conductor mass'
-                    );
+
+                    return [
+                        'status' => 'error',
+                        'method' => 'konagot(int $projectId)',
+                        'path' =>  $this->classPath,
+                        'message' => "Грешна величина за маса на проводникот",
+                    ];
+
                 }
 
-                $bridgeAngle = static function (
+                $bridgeAngle = function (
                     float $ras,
                     float $wind,
                     float $height
-                ) use ($masaP, $atanD): float {
+                ) use ($masaP): float {
 
                     $factor = $ras < 200
                         ? 0.75
                         : 0.45 + 60 / $ras;
 
-                    return $atanD(
+                    return $this->atanD(
                         $factor * 0.58
                         * (10 * $wind + 3 * $height)
                         / (0.981 * $masaP)
@@ -555,28 +543,14 @@ class Controls
                 $agOtr1 = $bridgeAngle($ras1, $pritVe1, $stoVis);
                 $agOtr2 = $bridgeAngle($ras2, $pritVe2, $stoVis);
                 $agOtr = ($agOtr1 + $agOtr2) / 2;
-
-                $dsigH1 = $izoD1 * $sinD($agoTra / 2);
-                $dsigH2 = $izoD2 * $sinD($agoTra / 2);
+                $dsigH1 = $izoD1 * $this->sinD($agoTra / 2);
+                $dsigH2 = $izoD2 * $this->sinD($agoTra / 2);
                 $dsigH = ($dsigH1 + $dsigH2) / 2;
-
-                $fpOt1 = $safeDiv(
-                    $izoD1 * $tovp * ($totR1 - $izoD1),
-                    2 * $nap401
-                );
-
-                $fpOt2 = $safeDiv(
-                    $izoD2 * $tovp * ($totR2 - $izoD2),
-                    2 * $nap402
-                );
-
+                $fpOt1 = $this->safeDiv($izoD1 * $tovp * ($totR1 - $izoD1), 2 * $nap401);
+                $fpOt2 = $this->safeDiv($izoD2 * $tovp * ($totR2 - $izoD2), 2 * $nap402);
                 $fpOt = ($fpOt1 + $fpOt2) / 2;
-                $dotkH = $fpOt * $sinD($agOtr);
-
-                $rastSig = $stoMhr - (
-                        $dsigH + $dotkH
-                        + ($dlaMost - $fpOt) * $sinD(30)
-                    );
+                $dotkH = $fpOt * $this->sinD($agOtr);
+                $rastSig = $stoMhr - ($dsigH + $dotkH + ($dlaMost - $fpOt) * $this->sinD(30));
 
                 $bridgeData[] = [
                     'br_stolb' => $stBr,
@@ -597,12 +571,16 @@ class Controls
 
         // DOS ги исклучува првиот и последниот
         // запис од проверката на струјните мостови.
+
         $last = count($bridgeData) - 1;
 
         foreach ($bridgeData as $index => &$item) {
+
             if ($index === 0 || $index === $last) {
+
                 $item['ras_pres'] = 0.0;
                 $item['ras_sig2'] = 0.0;
+
                 continue;
             }
 
@@ -613,15 +591,19 @@ class Controls
                 $bridgeErrors[] = $item;
             }
         }
+
         unset($item);
 
         return [
+            'status' => 'success',
             'count' => count($angleErrors) + count($bridgeErrors),
+
             'angles' => [
                 'count' => count($angleErrors),
                 'items' => $angleErrors,
                 'data' => $angleData,
             ],
+
             'bridges' => [
                 'count' => count($bridgeErrors),
                 'items' => $bridgeErrors,
@@ -655,22 +637,48 @@ class Controls
 
         $errors = [];
 
-        if ($trasa->count() < 2 || $gapres->count() < 2) {
-            throw new \DomainException(
-                'KONVIS: Недоволно точки во Trasa или Gapres.'
-            );
+        if ($trasa->count() < 2 ) {
+            return [
+                'status' => 'error',
+                'method' => 'konvis(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Не е добро дефинирана трасата. Има помалку од две точки.",
+            ];
+        }
+
+        if ( $gapres->count() < 2) {
+            return [
+                'status' => 'error',
+                'method' => 'konvis(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Табелата Gapres има помалку од два записа.",
+            ];
         }
 
         if ($project->minimum_safety_clearance === null) {
-            throw new \DomainException(
-                'KONVIS: Не е внесена минималната сигурносна висина.'
-            );
+
+            return [
+                'status' => 'error',
+                'method' => 'konvis(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Не е внесена минималната сигурносна висина.",
+            ];
+
         }
 
         if (!$project->conductors) {
-            throw new \DomainException(
-                'KONVIS: Не е пронајден спроводникот.'
-            );
+
+            return [
+                'status' => 'error',
+                'method' => 'konvis(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Не е одбран спроводникот во проектот.",
+            ];
+
         }
 
         $sigVisP1 = (float) $project->minimum_safety_clearance;
@@ -688,9 +696,14 @@ class Controls
             && $nadTemp1 > 40
             && !in_array($nadTemp1, [50, 60, 70, 80, 90, 100], true)
         ) {
-            throw new \DomainException(
-                "KONVIS: Неподдржана надтемпература {$nadTemp1}."
-            );
+            return [
+                'status' => 'error',
+                'method' => 'konvis(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Неподдржана надтемпература {$nadTemp1}",
+            ];
+
         }
 
         // Подготовка на напрегањата само еднаш за секое затезно поле
@@ -737,9 +750,13 @@ class Controls
             $stac2 = (float) $t2->stac_t;
 
             if ($stac2 <= $stac1) {
-                throw new \DomainException(
-                    "KONVIS: Невалидни стационажи во Trasa: {$stac1} - {$stac2}."
-                );
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Невалидни стационажи во Trasa: {$stac1} - {$stac2}.",
+                ];
             }
 
             $kotaMe = (float) $t1->kota_t
@@ -769,9 +786,13 @@ class Controls
             $spanLength = $stacSt2 - $stacSt1;
 
             if ($spanLength <= 0) {
-                throw new \DomainException(
-                    "KONVIS: Невалиден распон {$stacSt1} - {$stacSt2}."
-                );
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Невалиден распон {$stacSt1} - {$stacSt2}.",
+                ];
             }
 
             /*
@@ -784,9 +805,14 @@ class Controls
             );
 
             if (!$r) {
-                throw new \DomainException(
-                    "KONVIS: Недостасува Raspres за стационажа {$stacSt1}."
-                );
+
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Недостасува запис во Raspres за стационажа {$stacSt1}.",
+                ];
             }
 
             $rasp = (float) $r->raspon;
@@ -794,9 +820,15 @@ class Controls
             $virz = (float) $r->vr_zaj;
 
             if ($rasp <= 0) {
-                throw new \DomainException(
-                    "KONVIS: Невалиден raspon за стационажа {$stacSt1}."
-                );
+
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Невалиден raspon за стационажа {$stacSt1}.",
+                ];
+
             }
 
             /*
@@ -810,9 +842,14 @@ class Controls
             );
 
             if (!$z) {
-                throw new \DomainException(
-                    "KONVIS: Не е пронајдено затезно поле за {$stacMe}."
-                );
+
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Не е пронајдено затезно поле за {$stacMe}.",
+                ];
             }
 
             $tovp = (float) $z->tovpro;
@@ -832,9 +869,14 @@ class Controls
             }
 
             if ($napPr1 <= 0 || $napPr2 <= 0) {
-                throw new \DomainException(
-                    "KONVIS: Невалидно напрегање за стационажа {$stacMe}."
-                );
+
+                return [
+                    'status' => 'error',
+                    'method' => 'konvis(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Невалидно напрегање за стационажа {$stacMe}.",
+                ];
             }
 
             /*
@@ -880,9 +922,13 @@ class Controls
             if ($hasGround) {
 
                 if ($napZj <= 0) {
-                    throw new \DomainException(
-                        "KONVIS: Невалидно напрегање на заштитното јаже."
-                    );
+                    return [
+                        'status' => 'error',
+                        'method' => 'konvis(int $projectId)',
+                        'path' =>  $this->classPath,
+                        //"Missing Trasa for Gapres ID {$g->id}",
+                        'message' => "Невалидно напрегање на заштитното јаже.",
+                    ];
                 }
 
                 $kotaOz1 = (float) $g1->kota_zaj;
@@ -922,16 +968,528 @@ class Controls
         }
 
         return [
+            'status' => 'success',
             'count' => count($errors),
             'items' => $errors,
         ];
     }
+    public function konsili(int $projectId): array
+    {
+        $project = Projects::with([
+            'voltages',
+            'conductors',
+            'groundWires',
+        ])->findOrFail($projectId);
 
-    private function calculateAdditionalTensions(
-        Zatpol $z,
-        float $proMod,
-        float $proTem
-    ): array {
+        $gapres = Gapres::with([
+            'trasa.tower.towerA',
+            'trasa.trafo',
+            'trasa.insulator1',
+            'trasa.insulator2',
+        ])
+            ->where('id_project', $projectId)
+            ->orderBy('br_stolb', 'asc')
+            ->get()
+            ->values();
+
+        $zatpol = Zatpol::where('id_project', $projectId)
+            ->orderBy('stac_kr', 'asc')
+            ->get()
+            ->values();
+
+        $errors = [];
+
+        // =====================================================
+        // Основни параметри на далноводот
+        // =====================================================
+
+        $nomNap = (float) ($project->voltages?->title ?? 0);
+
+        $preseP = (float) ($project->conductors?->cross_section ?? 0);
+        $dijamP = (float) ($project->conductors?->diameter ?? 0);
+        $brojPs = (int) ($project->num_cond_systems ?? 1);
+        $hasGround = (int) ($project->num_ground_wires ?? 0) > 0;
+        $preseZ = $hasGround ? (float) ($project->groundWires?->cross_section ?? 0) : 0.0;
+        $dijamZ = $hasGround ? (float) ($project->groundWires?->diameter ?? 0) : 0.0;
+
+        if ($nomNap <= 0 ) {
+
+            return [
+                'status' => 'error',
+                'method' => 'konsili(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Невалидно дефиниран напон.",
+            ];
+        }
+        if ( $preseP <= 0 || $dijamP <= 0 || $brojPs <= 0) {
+
+            return [
+                'status' => 'error',
+                'method' => 'konsili(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Невалидни параметри за спроводник.",
+            ];
+        }
+        if ($hasGround && ($preseZ <= 0 || $dijamZ <= 0)) {
+            return [
+                'status' => 'error',
+                'method' => 'konsili(int $projectId)',
+                'path' =>  $this->classPath,
+                //"Missing Trasa for Gapres ID {$g->id}",
+                'message' => "Невалидни параметри за заштитното јаже.",
+            ];
+        }
+
+        // =====================================================
+        // Контрола на секој столб
+        // =====================================================
+
+        foreach ($gapres as $index => $g) {
+
+            $trasa = $g->trasa;
+
+            if (!$trasa) {
+                return [
+                    'status' => 'error',
+                    'method' => 'konsili(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Не може да се најде запис од табелата Trasa за Gapres ID: {$g->id}",
+                ];
+            }
+
+            $tower = $trasa->tower;
+
+            $stBr = (int) $g->br_stolb;
+            $idTrasa = (int) $g->id_trasa;
+            $stacSto = (float) $g->stac_t;
+
+            $stoNap = (float) ($tower?->voltage ?? 0);
+            $stoAg = (float) ($tower?->angle ?? 0);
+            $agoTra = (float) ($trasa->agol_tr ?? 0);
+
+            // DOS: IF sto_nap > 0
+            if ($stoNap <= 0) {
+                continue;
+            }
+
+            $towerA = $tower->towerA;
+
+            if (!$towerA) {
+                return [
+                    'status' => 'error',
+                    'method' => 'konsili(int $projectId)',
+                    'path' =>  $this->classPath,
+                    //"Missing Trasa for Gapres ID {$g->id}",
+                    'message' => "Недостасува запис во TowerA столбот: {$stBr}",
+                ];
+
+            }
+
+            // =================================================
+            // Гравитациони и средни распони
+            // =================================================
+
+            $grLp = (float) ($g->grr_lpro ?? 0);
+            $grDp = (float) ($g->grr_dpro ?? 0);
+            $grVp = (float) ($g->grr_vpro ?? 0);
+
+            $grLz = (float) ($g->grr_lzaj ?? 0);
+            $grDz = (float) ($g->grr_dzaj ?? 0);
+            $grVz = (float) ($g->grr_vzaj ?? 0);
+
+            $sreR = (float) ($g->sre_ras ?? 0);
+
+            // =================================================
+            // Лево и десно затезно поле
+            // =================================================
+
+            $zA = $zatpol->first(
+                fn ($z) =>
+                    (int) $z->id_trasa_po < $idTrasa
+                    && (int) $z->id_trasa_kr >= $idTrasa
+            );
+
+            $zB = $zatpol->first(
+                fn ($z) =>
+                    (int) $z->id_trasa_po === $idTrasa
+            );
+
+            $zA ??= $zB;
+            $zB ??= $zA;
+
+            if (!$zA || !$zB) {
+                return [
+                    'status' => 'error',
+                    'method' => 'konsili(int $projectId)',
+                    'path' =>  $this->classPath,
+                    'message' => "Не може да се најде затезно поле (Zatpol) за столбот:  {$stBr}",
+                ];
+
+            }
+
+            // =================================================
+            // Оптоварувања и напрегања
+            // =================================================
+
+            $pritVe = (float) $zA->priv;
+
+            $tovp = (float) $zA->tovpro;
+            $tovp1 = (float) $zA->tovpro_1;
+            $tovp1b = (float) $zB->tovpro_1;
+
+            $naprmP = max(
+                (float) $zA->napreg1_p,
+                (float) $zA->napreg8_p
+            );
+
+            $tovz = $hasGround
+                ? (float) $zA->tovzaj
+                : 0.0;
+
+            $tovz1 = $hasGround
+                ? (float) $zA->tovzaj_1
+                : 0.0;
+
+            $tovz1b = $hasGround
+                ? (float) $zB->tovzaj_1
+                : 0.0;
+
+            $naprmZ = $hasGround
+                ? max(
+                    (float) $zA->napreg1_z,
+                    (float) $zA->napreg8_z
+                )
+                : 0.0;
+
+            $knDta = (float) $zA->kndt;
+            $knDtb = (float) $zB->kndt;
+
+            // =================================================
+            // Изолаторски вериги
+            // =================================================
+
+            $insulator1 = $trasa->insulator1;
+            $insulator2 = $trasa->insulator2;
+
+            $izoM = (float) ($insulator1?->mass ?? 0);
+            $izoMdw = (float) ($insulator1?->masad ?? $izoM);
+
+            $izoM2 = (float) ($insulator2?->mass ?? 0);
+            $izoMd2w = (float) ($insulator2?->masad ?? $izoM2);
+
+            $izTip2 = (string) ($insulator2?->type ?? '');
+
+            // Оригинални DOS формули
+            $izoMd = $izoMdw + $knDta * ($izoMdw - $izoM);
+
+            $izoMd2 = $izoMd2w + $knDtb * ($izoMd2w - $izoM2);
+
+            $sinHalf = sin(deg2rad($agoTra / 2));
+            $cosHalf = cos(deg2rad($agoTra / 2));
+
+            $forces = [];
+
+            // =================================================
+            // 1. АГОЛНО-ЗАТЕЗНИ СТОЛБОВИ
+            // =================================================
+
+            if ($stoAg > 0) {
+
+                // Случај A
+                $forces['vxa'] =
+                    $brojPs * 2 * $preseP * $naprmP * $sinHalf;
+
+                $forces['vza'] =
+                    $brojPs * $preseP * $tovp1 * $grLp
+                    + $brojPs * $preseP * $tovp1 * $grDp
+                    + $izoMd + $izoMd2;
+
+                $forces['zxa'] =
+                    2 * $preseZ * $naprmZ * $sinHalf;
+
+                $forces['zza'] =
+                    $preseZ * $tovz1 * $grLz
+                    + $preseZ * $tovz1b * $grDz;
+
+                // Случај B
+                $forces['vxb'] =
+                    0.5 * $brojPs * 0.001 * $dijamP
+                    * $pritVe * $sreR
+                    + 4 * ($preseP * $naprmP * $sinHalf) / 3;
+
+                $forces['vzb'] =
+                    $brojPs * $preseP * $tovp * $grVp
+                    + $izoM + $izoM2;
+
+                $forces['zxb'] =
+                    0.001 * $dijamZ * $pritVe * $sreR
+                    + 4 * ($preseZ * $naprmZ * $sinHalf) / 3;
+
+                $forces['zzb'] =
+                    $preseZ * $tovz * $grVz;
+
+                $forces['sxb'] = 2.6 * $pritVe;
+
+                // Случај C
+                $forces['vxc'] =
+                    $brojPs * 4
+                    * ($preseP * $naprmP * $sinHalf) / 3;
+
+                $forces['vyc'] =
+                    0.5 * $brojPs * 0.001 * $dijamP
+                    * $pritVe * $sreR * $sinHalf;
+
+                $forces['vzc'] =
+                    $brojPs * $preseP * $tovp * $grVp
+                    + $izoM + $izoM2;
+
+                $forces['zxc'] =
+                    4 * ($preseZ * $naprmZ * $sinHalf) / 3;
+
+                $forces['zyc'] =
+                    0.001 * $dijamZ * $pritVe
+                    * $sreR * $sinHalf;
+
+                $forces['zzc'] =
+                    $preseZ * $tovz * $grVz;
+
+                $forces['syc'] = 2.6 * $pritVe;
+
+                // Случај O
+                $forces['vxo'] =
+                    $brojPs * 2
+                    * ($preseP * $naprmP * $sinHalf) / 3;
+
+                $forces['vzo'] =
+                    $brojPs * $preseP * $tovp * $grVp
+                    + $izoM + $izoM2;
+
+                $forces['zxo'] =
+                    2 * ($preseZ * $naprmZ * $sinHalf) / 3;
+
+                $forces['zzo'] =
+                    $preseZ * $tovz * $grVz;
+
+                if ($izTip2 === '') {
+
+                    $forces['vyo'] =
+                        $brojPs * $naprmP * $preseP;
+
+                    $forces['zyo'] =
+                        $naprmZ * $preseZ;
+
+                } else {
+
+                    $forces['vyo'] =
+                        $brojPs * 2
+                        * $naprmP * $preseP * $cosHalf / 3;
+
+                    $forces['zyo'] =
+                        2 * $naprmZ * $preseZ * $cosHalf / 3;
+                }
+
+                // Дополнителни случаи за напон > 20 kV
+                if ($nomNap > 20) {
+
+                    // Случај A1
+                    $forces['vxa1'] =
+                        $brojPs * $preseP * $naprmP * $sinHalf;
+
+                    $forces['vya1'] =
+                        $brojPs * $preseP * $naprmP * $cosHalf;
+
+                    $forces['vza1'] =
+                        $brojPs * $preseP * $tovp1 * $grVp
+                        + $izoMd + $izoMd2;
+
+                    // Случај B1
+                    $forces['vxb1'] =
+                        $brojPs * 2
+                        * $preseP * $naprmP * $sinHalf;
+
+                    $forces['vzb1'] =
+                        $brojPs * $preseP * $tovp1 * $grLp
+                        + $brojPs * $preseP * $tovp1 * $grDp
+                        + $izoMd + $izoMd2;
+
+                    $forces['zxb1'] =
+                        2 * $preseZ * $naprmZ * $sinHalf;
+
+                    $forces['zzb1'] =
+                        $preseZ * $tovz1 * $grLz
+                        + $preseZ * $tovz1b * $grDz;
+
+                    // Случај C2
+                    $forces['zxc2'] =
+                        $preseZ * $naprmZ * $sinHalf;
+
+                    $forces['zyc2'] =
+                        $preseZ * $naprmZ * $cosHalf;
+
+                    $forces['zzc2'] =
+                        $preseZ * $tovz1 * $grLz
+                        + $preseZ * $tovz1b * $grDz;
+
+                    // Случај D2
+                    $forces['vxd2'] =
+                        $brojPs * 2
+                        * $preseP * $naprmP * $sinHalf;
+
+                    $forces['vzd2'] =
+                        $brojPs * $preseP * $tovp1 * $grLp
+                        + $brojPs * $preseP * $tovp1b * $grDp
+                        + $izoMd + $izoMd2;
+                }
+
+            } else {
+
+                // =============================================
+                // 2. НОСЕЧКИ СТОЛБОВИ
+                // =============================================
+
+                // Случај A
+                $forces['vza'] =
+                    $brojPs * $preseP * $tovp1 * $grVp
+                    + $izoMd;
+
+                $forces['zza'] =
+                    $preseZ * $tovz1 * $grVz;
+
+                // Случај B
+                $forces['vxb'] =
+                    0.5 * $brojPs * 0.001 * $dijamP
+                    * $pritVe * $sreR;
+
+                $forces['vzb'] =
+                    $brojPs * $preseP * $tovp * $grVp
+                    + $izoM;
+
+                $forces['zxb'] =
+                    0.001 * $dijamZ * $pritVe * $sreR;
+
+                $forces['zzb'] =
+                    $preseZ * $tovz * $grVz;
+
+                $forces['sxb'] = 2.6 * $pritVe;
+
+                // Случај C
+                $forces['vyc'] =
+                    0.5 * $brojPs * 0.25 * 0.001
+                    * $dijamP * $pritVe * $sreR;
+
+                $forces['vzc'] =
+                    $brojPs * $preseP * $tovp * $grVp
+                    + $izoM;
+
+                $forces['zyc'] =
+                    0.25 * 0.001 * $dijamZ
+                    * $pritVe * $sreR;
+
+                $forces['zzc'] =
+                    $preseZ * $tovz * $grVz;
+
+                $forces['syc'] = 2.6 * $pritVe;
+
+                // Дополнителни случаи за напон > 20 kV
+                if ($nomNap > 20) {
+
+                    // Случај A1
+                    $forces['vya1'] = $brojPs
+                        * ($brojPs === 1 ? 0.5 : 0.25)
+                        * $naprmP * $preseP;
+
+                    $forces['vza1'] =
+                        $brojPs * $preseP * $tovp1 * $grVp
+                        + $izoMd;
+
+                    // Случај B1
+                    $forces['vzb1'] =
+                        $brojPs * $preseP * $tovp1 * $grVp
+                        + $izoMd;
+
+                    $forces['zzb1'] =
+                        $preseZ * $tovz1 * $grVz;
+
+                    // Случај C2
+                    $forces['zyc2'] =
+                        0.5 * $naprmZ * $preseZ;
+
+                    $forces['zzc2'] =
+                        $preseZ * $tovz1 * $grVz;
+
+                    // Случај D2
+                    $forces['vzd2'] =
+                        $brojPs * $preseP * $tovp1 * $grVp
+                        + $izoMd;
+                }
+            }
+
+            // =================================================
+            // 3. Контрола на дозволените сили
+            // =================================================
+
+            $exceededForces = [];
+
+            foreach ($forces as $key => $value) {
+
+                // Без заштитно јаже не се контролираат Z силите
+                if (!$hasGround && str_starts_with($key, 'z')) {
+                    continue;
+                }
+
+                if ($towerA->{$key} === null) {
+
+                    return [
+                        'status' => 'error',
+                        'method' => 'konsili(int $projectId)',
+                        'path' =>  $this->classPath,
+                        'message' => "Недостасуваат дозволени сили {$key}  за столбот:  {$stBr}",
+                    ];
+                }
+
+                $calculated = (float) $value;
+                $allowed = (float) $towerA->{$key};
+
+                // Оригинален DOS услов, без ABS()
+                if ($calculated > $allowed) {
+
+                    $exceededForces[] = [
+                        'force' => $key,
+                        'calculated' => $calculated,
+                        'allowed' => $allowed,
+                        'difference' => $calculated - $allowed,
+                        'percentage' => $allowed > 0
+                            ? $calculated * 100 / $allowed
+                            : null,
+                    ];
+                }
+            }
+
+            // =================================================
+            // 4. Столб со пречекорени сили
+            // =================================================
+
+            if (!empty($exceededForces)) {
+
+                $errors[] = [
+                    'br_stolb' => $stBr,
+                    'id_trasa' => $idTrasa,
+                    'stac_t' => $stacSto,
+                    'tower_name' => $tower->name ?? $tower->type ?? '',
+                    'forces' => $exceededForces,
+                ];
+            }
+        }
+
+        return [
+            'count' => count($errors),
+            'items' => $errors,
+        ];
+    }
+    private function calculateAdditionalTensions(Zatpol $z, float $proMod, float $proTem): array {
 
         $idRas = (float) $z->id_raspon;
         $kritRas = (float) $z->krit_ra_p;
@@ -941,9 +1499,13 @@ class Controls
         $tovp1 = (float) $z->tovpro_1;
 
         if ($napP <= 0 || $idRas <= 0 || $proMod <= 0) {
-            throw new \DomainException(
-                'NAPREG_2: Невалидни параметри за пресметка.'
-            );
+
+            return [
+                'status' => 'error',
+                'method' => 'calculateAdditionalTensions(Zatpol $z, float $proMod, float $proTem)',
+                'path' =>  $this->classPath,
+                'message' => "Невалидни параметри за пресметка на дополнителни тензии",
+            ];
         }
 
         $N = ($tovp ** 2 * $idRas ** 2 * $proMod) / 24;
@@ -1005,5 +1567,47 @@ class Controls
         }
 
         return $x;
+    }
+
+    private function sinD(float $v): float
+    {
+        return sin(deg2rad($v));
+    }
+
+
+    private function atanD(float $v): float
+    {
+        return rad2deg(atan($v));
+    }
+
+
+    private function acosD(float $v): float
+    {
+        if ($v < -1 || $v > 1) {
+
+            throw new \DomainException('Invalid acos argument: ' . $v);
+        }
+
+        return rad2deg(acos($v));
+    }
+
+
+    private function asinD(float $v): float
+    {
+        if ($v < -1 || $v > 1) {
+            throw new \DomainException('Invalid asin argument: ' . $v);
+        }
+
+        return rad2deg(asin($v));
+    }
+
+
+    private function safeDiv(float $a, float $b): float
+    {
+        if (abs($b) < 1.0e-12) {
+            throw new \DomainException('Division by zero');
+        }
+
+        return $a / $b;
     }
 }

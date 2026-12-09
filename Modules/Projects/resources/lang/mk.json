@@ -335,8 +335,23 @@
     "projects.show-controls.vis_pro1": "Висина при прва состојба (m)",
     "projects.show-controls.vis_pro2": "Висина при втора состојба (m)",
 
+
+
+    "projects.show-controls.konsili": "Контрола на сили на столбовите",
+    "projects.show-controls.konsili_ok": "Сите пресметани сили се во дозволените граници.",
+    "projects.show-controls.konsili_no": "Столбови со пречекорени дозволени сили:",
+    "projects.show-controls.konsili_not_calculated": "Контролата на сили не е извршена.",
+    "projects.show-controls.konsili_force": "Сила",
+    "projects.show-controls.konsili_calculated": "Пресметана [daN]",
+    "projects.show-controls.konsili_allowed": "Дозволена [daN]",
+    "projects.show-controls.konsili_difference": "Пречекорување [daN]",
+    "projects.show-controls.konsili_percentage": "Искористеност [%]",
+
     "projects.show-controls.br_stolb": "Број на столб",
     "projects.show-controls.tower_name": "Тип на столб",
+
+
+    "projects.show-table-forces.differential_forces": "Диференцијални сили",
 
 
     "CONTROLLER": "//////////////////////////////////////////",

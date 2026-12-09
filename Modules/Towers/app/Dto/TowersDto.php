@@ -37,6 +37,7 @@ class TowersDto
         $dto->sif   = (string) $request->input('sif');
         $dto->name   = (string) $request->input('name');
         $dto->type   = (string) $request->input('type');
+        $dto->specification   = (string) $request->input('specification');
         $dto->voltage   = $request->input('voltage')   !== null ? (float) $request->input('voltage')   : null;
         $dto->angle    = $request->input('angle')    !== null ? (float) $request->input('angle')    : null;
         $dto->mass  = $request->input('mass')  !== null ? (float) $request->input('mass')  : null;

@@ -14,6 +14,7 @@ class Towers extends Model
         'id_tower_type',
         'sif',
         'type',
+        'specification',
         'voltage',
         'angle',
         'mass',

@@ -202,10 +202,10 @@
                                                 <div class="card card-primary mb-4">
 
                                                     <div class="card-header bg-primary text-white">
-                                                        <h3 class="card-title">
-                                                           Столб број:
-                                                            {{ $item['summary']['br_stolb'] ?? '' }}
-                                                        </h3>
+                                                        <h3 class="card-title">Столб број: {{ $item['summary']['br_stolb'] ?? '' }}</h3>
+                                                        @if($item['has_differential_forces'] ?? false)<span class="ml-3">(+{{ __('projects.show-table-forces.differential_forces') }})</span>
+
+                                                        @endif
                                                     </div>
 
                                                     <div class="card-body scrollmenu">
@@ -227,57 +227,102 @@
                                                             </thead>
 
                                                             <tbody>
-                                                            @foreach($item['forces'] ?? [] as $row)
-                                                                <tr>
-                                                                    <td>{{ $row['group'] ?? '' }}</td>
-                                                                    <td><b>{{ $row['code'] ?? '' }}</b></td>
 
-                                                                    <td>{{ ($row['data']['vx'] ?? null) !== null ? number_format((float)$row['data']['vx'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['vy'] ?? null) !== null ? number_format((float)$row['data']['vy'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['vz'] ?? null) !== null ? number_format((float)$row['data']['vz'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['zx'] ?? null) !== null ? number_format((float)$row['data']['zx'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['zy'] ?? null) !== null ? number_format((float)$row['data']['zy'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['zz'] ?? null) !== null ? number_format((float)$row['data']['zz'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['sx'] ?? null) !== null ? number_format((float)$row['data']['sx'], 2, '.', '') : '' }}</td>
-                                                                    <td>{{ ($row['data']['sy'] ?? null) !== null ? number_format((float)$row['data']['sy'], 2, '.', '') : '' }}</td>
-                                                                </tr>
-                                                            @endforeach
+                                                            @php
+                                                                $hasDifferentialForces =$item['has_differential_forces'] ?? false;
+                                                                $forces = collect($item['forces'] ?? []);
+                                                                $columns = ['vx', 'vy', 'vz','zx', 'zy', 'zz', 'sx', 'sy'];
+                                                            @endphp
+
+                                                            @if($hasDifferentialForces)
+
+                                                                {{-- ДИФЕРЕНЦИЈАЛНИ СИЛИ --}}
+
+                                                                @foreach($forces->groupBy('group_id') as $group)
+
+                                                                    @foreach($group as $row)
+
+                                                                        <tr>
+
+                                                                            @if($loop->first)
+                                                                                <td rowspan="{{ $group->count() }}" style="vertical-align: middle; text-align: center;"><b>{{ $row['group'] ?? '' }}</b></td>
+                                                                            @endif
+                                                                            <td><b>{{ $row['code'] ?? '' }}</b></td>
+
+                                                                            @foreach($columns as $column)
+                                                                                <td>
+                                                                                    {{($row['data'][$column] ?? null) !== null? number_format((float)$row['data'][$column], 2, '.', ''): ''}}
+                                                                                </td>
+                                                                            @endforeach
+
+                                                                        </tr>
+
+                                                                    @endforeach
+
+                                                                @endforeach
+
+                                                            @else
+
+                                                                {{-- СТАНДАРДНИ СИЛИ --}}
+
+                                                                @foreach($forces as $row)
+
+                                                                    <tr>
+                                                                        <td>{{ $row['group'] ?? '' }}</td>
+                                                                        <td><b>{{ $row['code'] ?? '' }}</b></td>
+
+                                                                        @foreach($columns as $column)
+                                                                            <td>{{($row['data'][$column] ?? null) !== null? number_format((float)$row['data'][$column],2, '.', ''): ''}}</td>
+                                                                        @endforeach
+
+                                                                    </tr>
+
+                                                                @endforeach
+
+                                                            @endif
+
                                                             </tbody>
+
+
+
                                                         </table>
 
+                                                        @if($item['has_differential_forces'] ?? false)
+
+                                                            <div class="row mt-3">
+                                                                <div class="col-md-4"><b>Напрегање на спроводник: </b>{{ number_format($item['summary']['nap_pro_a'], 2, '.', '') }}/{{ number_format($item['summary']['nap_pro_b'], 2, '.', '') }}[daN/mm²]</div>
+                                                                @if(($item['summary']['nap_zaj_a'] ?? null) !== null)
+                                                                    <div class="col-md-4"><b>Напрегање на з. ј.: </b>{{ number_format($item['summary']['nap_zaj_a'], 2, '.', '') }}/{{ number_format($item['summary']['nap_zaj_b'], 2, '.', '') }}[daN/mm²]</div>
+
+                                                                @endif
+                                                            </div>
+
+                                                        @endif
+
+
                                                         <div class="row mt-3">
-                                                            <div class="col-md-4">
-                                                                <b>Тип на столб:</b>
-                                                                {{ $item['summary']['tower_type'] ?? '' }}
-                                                            </div>
-
-                                                            <div class="col-md-4">
-                                                                <b>Тип на изолациона верига:</b>
-                                                                {{ $item['summary']['insulator'] ?? '' }}
-                                                            </div>
-
-                                                            <div class="col-md-4">
-                                                                <b>Агол:</b>
-                                                                {{ number_format((float)($item['summary']['agol_t'] ?? 0), 3, '.', '') }} [°]
-                                                            </div>
+                                                            <div class="col-md-4"><b>Тип на столб: </b>{{ $item['summary']['tower_type'] ?? '' }}</div>
+                                                            <div class="col-md-4"><b>Тип на изолациона верига: </b>{{ $item['summary']['insulator'] ?? '' }}</div>
+                                                            <div class="col-md-4"><b>Агол: </b>{{ number_format((float)($item['summary']['agol_t'] ?? 0), 3, '.', '') }} [°]</div>
                                                         </div>
 
                                                         <div class="row mt-2">
-                                                            <div class="col-md-4">
-                                                                <b>Гравитационен распон на спроводник:</b>
-                                                                {{ number_format((float)($item['summary']['grr_vpro'] ?? 0), 2, '.', '') }} [m]
-                                                            </div>
-
-                                                            <div class="col-md-4">
-                                                                <b>Гравитационен распон на з. ј.:</b>
-                                                                {{ number_format((float)($item['summary']['grr_vzaj'] ?? 0), 2, '.', '') }} [m]
-                                                            </div>
-
-                                                            <div class="col-md-4">
-                                                                <b>Среден распон:</b>
-                                                                {{ number_format((float)($item['summary']['sre_ras'] ?? 0), 2, '.', '') }} [m]
-                                                            </div>
+                                                            <div class="col-md-4"><b>Гравитационен распон на спроводник: </b>{{ number_format((float)($item['summary']['grr_vpro'] ?? 0), 2, '.', '') }} [m]</div>
+                                                            <div class="col-md-4"><b>Гравитационен распон на з. ј.: </b>{{ number_format((float)($item['summary']['grr_vzaj'] ?? 0), 2, '.', '') }} [m]</div>
+                                                            <div class="col-md-4"><b>Среден распон: </b>{{ number_format((float)($item['summary']['sre_ras'] ?? 0), 2, '.', '') }} [m]</div>
                                                         </div>
+
+                                                        @if($item['has_differential_forces'] ?? false)
+
+                                                            <div class="row mt-2">
+                                                                <div class="col-md-4"><b>Климатски услови — К.н.д.т.: </b>{{ number_format($item['summary']['kndt'], 1, '.', '') }}</div>
+                                                                <div class="col-md-4"><b>К.и.д.т.: </b>{{ number_format($item['summary']['kidt'], 1, '.', '' ) }}</div>
+                                                                <div class="col-md-4"><b>Притисок на ветер: </b>{{ number_format($item['summary']['priv'], 1, '.', '') }} [daN/m²]</div>
+                                                            </div>
+
+                                                        @endif
+
+
 
                                                     </div>
                                                 </div>

@@ -8,6 +8,8 @@
     "towers.sif_des" :"Шифра на столбот",
     "towers.name" :"Име",
     "towers.name_des" :"Име на столбот",
+    "towers.specification" :"Спецификација",
+    "towers.specification_des" :"Спецификација на столбот",
     "towers.id_tower_type" :"Тип",
     "towers.id_tower_type_des" :"Тип на столбот",
     "towers.id_tower_a" :"Сили на столбот",
